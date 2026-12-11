@@ -18,7 +18,9 @@
   --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  /* The one colour exception (user rule): connection dot. Apple dark-mode system green/red, 9.79:1 and 5.81:1. */
+  /* The colour exceptions (user rules): the connection dot, and red on buttons that delete or unlink.
+     Apple dark-mode system green/red. Red text on --raise is 5.00:1; black text on solid red is 6.16:1
+     (white on red is only 3.41:1, so the confirm state uses black text). */
   --ok: #30d158;
   --bad: #ff453a;
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -125,6 +127,14 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 .btn.primary:hover:not(:disabled) { background: #e5e5e5; border-color: #e5e5e5; }
 .btn.primary:active:not(:disabled) { background: #d4d4d4; }
 .btn.small { min-height: 40px; padding: var(--s2) var(--s3); font-size: .9375rem; }
+/* Danger: buttons that delete or unlink. Red outline and text; solid red once it asks to confirm. */
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn.danger:hover:not(:disabled) { border-color: var(--bad); background: #262626; }
+/* Hover selectors repeated so the confirm state still wins while the pointer is on it. */
+.btn.danger.confirm, .btn.danger[data-confirm="1"],
+.btn.danger.confirm:hover:not(:disabled), .btn.danger[data-confirm="1"]:hover:not(:disabled) {
+  background: var(--bad); color: var(--accent-ink); border-color: var(--bad);
+}
 .btn.wide { width: 100%; min-height: 52px; font-size: 1rem; }
 .row { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .row > .btn { flex: 1 1 140px; }
@@ -313,7 +323,6 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 .pack-panel-inner { padding: var(--s1) 0 var(--s4); display: grid; gap: var(--s3); }
 .pack-panel .note-line { margin: 0; }
 .pack-row .row > .btn { flex: 1 1 120px; }
-.pack-row .btn.confirm { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .pack-panel .pack-form { margin: 0; }
 #packForm { overflow: hidden; }
 
@@ -377,7 +386,8 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 }
 .tile-actions > * + * { border-left: 1px solid var(--line); }
 .tile-actions button:hover, .tile-actions a:hover { color: var(--text); background: var(--raise); }
-.tile-actions .danger.confirm { color: var(--accent-ink); background: var(--accent); font-weight: 700; }
+.tile-actions .danger, .tile-actions .danger:hover { color: var(--bad); }
+.tile-actions .danger.confirm, .tile-actions .danger.confirm:hover { color: var(--accent-ink); background: var(--bad); font-weight: 700; }
 
 /* toast */
 .toast {

@@ -806,7 +806,7 @@ function packRow(p) {
   btn('Show stickers', () => showPack(p.id));
   btn('Edit', (b) => openPackForm(p, b));
   btn('Send all', (b) => sendPack(p, b));
-  if (!p.isDefault) btn('Delete', (b) => deletePack(p, b));
+  if (!p.isDefault) btn('Delete', (b) => deletePack(p, b), 'danger');
   inner.append(row);
   panel.append(inner);
   li.append(toggle, panel);
@@ -1029,7 +1029,7 @@ function tile(item) {
   const del = t.querySelector('[data-a=del]');
   del.addEventListener('click', async () => {
     if (!del.classList.contains('confirm')) {
-      del.classList.add('confirm'); del.textContent = 'Tap again';
+      del.classList.add('confirm'); del.textContent = 'Delete?';
       setTimeout(() => { del.classList.remove('confirm'); del.textContent = 'Delete'; }, 2500);
       return;
     }
