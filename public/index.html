@@ -227,6 +227,8 @@
     </div>
     <p class="muted small packs-intro">WhatsApp shows the pack name and creator when you tap a sticker.</p>
 
+    <!-- The form lives here for "New pack" and moves into a pack's row for "Edit". -->
+    <div id="packFormSlot">
     <form id="packForm" class="pack-form" hidden novalidate>
       <h3 id="packFormH" class="block-title">New pack</h3>
       <div class="form-field">
@@ -245,6 +247,7 @@
         <button id="packCancel" class="btn ghost" type="button">Cancel</button>
       </div>
     </form>
+    </div>
 
     <p id="packsEmpty" class="muted small empty" role="status">Loading packs…</p>
     <ul id="packList" class="pack-list"></ul>
