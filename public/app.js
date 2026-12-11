@@ -333,7 +333,7 @@ els.playClip.addEventListener('click', () => {
   els.video.addEventListener('timeupdate', clipStopper);
 });
 els.video.addEventListener('play', () => { els.playClip.textContent = '❚❚ Pause'; });
-els.video.addEventListener('pause', () => { els.playClip.textContent = '▶ Play selected part'; });
+els.video.addEventListener('pause', () => { els.playClip.textContent = '▶ Play clip'; });
 
 function updateGoLabel() {
   const send = els.autoSend.checked;
