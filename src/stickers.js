@@ -7,7 +7,24 @@ import {
   mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, statSync,
 } from 'node:fs';
 import sharp from 'sharp';
-import { createSoundSticker } from 'wa-sound-sticker';
+import {
+  createSoundSticker, buildWhatsAppStickerMeta, extractWhatsAppExifMeta, injectWhatsAppExif,
+} from 'wa-sound-sticker';
+
+// Write the pack id, name and creator into the sticker's EXIF (what WhatsApp shows on tap).
+// Keeps the emojis and sound hash already there, so a sound sticker still plays its sound.
+export function withPackInfo(webpBuffer, pack) {
+  let old = null;
+  try { old = extractWhatsAppExifMeta(webpBuffer); } catch {}
+  const meta = buildWhatsAppStickerMeta({
+    packId: pack.id,
+    packName: pack.name,
+    publisher: pack.publisher || '',
+    emojis: old?.emojis,
+    soundSha256: old?.['sound-sha256'] || null,
+  });
+  return injectWhatsAppExif(webpBuffer, meta);
+}
 
 const run = promisify(execFile);
 
@@ -157,7 +174,18 @@ export function createStickerStore({ historyDir, tmpDir, maxItems = 60 }) {
     };
   }
 
-  async function create({ uploadPath, originalName, type, start, duration, fit, crop, emoji, packName, publisher }) {
+  // Move a saved sticker to another pack (or apply a renamed pack): rewrites the file's pack info.
+  function setPack(id, pack) {
+    const meta = get(id);
+    if (!meta) return null;
+    const file = path.join(historyDir, meta.id, 'sticker.webp');
+    const webp = withPackInfo(readFileSync(file), pack);
+    writeFileSync(file, webp);
+    return update(meta.id, { packId: pack.id, webpBytes: webp.length });
+  }
+
+  async function create({ uploadPath, originalName, type, start, duration, fit, crop, emoji, pack }) {
+    if (!pack?.id) throw new Error('No sticker pack given.');
     crop = parseCrop(crop);
     const ext = path.extname(originalName || uploadPath).toLowerCase();
     const isVideo = VIDEO_EXTS.has(ext);
@@ -201,9 +229,12 @@ export function createStickerStore({ historyDir, tmpDir, maxItems = 60 }) {
         fit: fit === 'contain' ? 'contain' : 'cover',
         durationSec: clipDuration || null,
         emojis,
-        packName: packName || 'SoundSticker Studio',
-        publisher: publisher || 'Me',
+        packName: pack.name,
+        publisher: pack.publisher || '',
       });
+      // The library derives a pack id from name + creator; use the pack's own id so a rename
+      // keeps every sticker in the same WhatsApp pack.
+      media.webpBuffer = withPackInfo(media.webpBuffer, pack);
 
       const id = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
       const dir = path.join(historyDir, id);
@@ -224,6 +255,7 @@ export function createStickerStore({ historyDir, tmpDir, maxItems = 60 }) {
         emojis: media.emojis,
         audioSeconds: media.audioSeconds,
         soundSha256: media.soundSha256,
+        packId: pack.id,
         webpBytes: media.webpBuffer.length,
         audioBytes: media.audioBuffer?.length || 0,
         sent: false,
@@ -240,5 +272,5 @@ export function createStickerStore({ historyDir, tmpDir, maxItems = 60 }) {
     }
   }
 
-  return { create, list, get, update, remove, loadForSend, historyDir, fileExists: (p) => existsSync(p) && statSync(p).isFile() };
+  return { create, list, get, update, remove, setPack, loadForSend, historyDir, fileExists: (p) => existsSync(p) && statSync(p).isFile() };
 }

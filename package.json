@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/wire-check.js"
+    "test": "node test/wire-check.js && node --test test/packs.test.js"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

@@ -160,8 +160,16 @@
       </div>
 
       <div class="block">
-      <div class="block-head"><h3 class="block-title">Options</h3></div>
+      <div class="block-head">
+        <h3 class="block-title">Options</h3>
+        <button id="managePacks" class="btn ghost small" type="button">Manage packs</button>
+      </div>
       <div class="opts">
+        <div class="opt">
+          <label class="opt-label" for="packSelect">Pack</label>
+          <select id="packSelect" class="field select-in" aria-describedby="packHint"></select>
+        </div>
+        <p id="packHint" class="muted small pack-hint"></p>
         <div class="opt">
           <span class="opt-label" id="typeLbl">Sticker type</span>
           <div class="seg" role="radiogroup" aria-labelledby="typeLbl">
@@ -211,12 +219,45 @@
     </div>
   </section>
 
+  <!-- Packs -->
+  <section id="packsCard" class="card packs" aria-labelledby="packsH">
+    <div class="card-head">
+      <h2 id="packsH">Sticker packs</h2>
+      <button id="newPackBtn" class="btn small" type="button" aria-expanded="false" aria-controls="packForm">New pack</button>
+    </div>
+    <p class="muted small packs-intro">WhatsApp shows the pack name and creator when you tap a sticker.</p>
+
+    <form id="packForm" class="pack-form" hidden novalidate>
+      <h3 id="packFormH" class="block-title">New pack</h3>
+      <div class="form-field">
+        <label for="packName">Pack name</label>
+        <input id="packName" class="field" maxlength="128" required autocomplete="off" aria-describedby="packFormErr">
+      </div>
+      <div class="form-field">
+        <label for="packCreator">Creator name <span class="muted">(optional)</span></label>
+        <input id="packCreator" class="field" maxlength="128" autocomplete="nickname" aria-describedby="packCreatorHelp">
+        <p id="packCreatorHelp" class="muted small">Shown as "by …" under the pack name in WhatsApp.</p>
+      </div>
+      <p id="packFormNote" class="note small" hidden></p>
+      <p id="packFormErr" class="err" role="alert"></p>
+      <div class="row">
+        <button id="packSave" class="btn primary" type="submit">Create pack</button>
+        <button id="packCancel" class="btn ghost" type="button">Cancel</button>
+      </div>
+    </form>
+
+    <p id="packsEmpty" class="muted small empty" role="status">Loading packs…</p>
+    <ul id="packList" class="pack-list"></ul>
+  </section>
+
   <!-- History -->
   <section class="card history" aria-labelledby="histH">
     <div class="card-head">
       <h2 id="histH">History</h2>
-      <span id="histCount" class="muted small"></span>
+      <label class="sr-only" for="histFilter">Show stickers from</label>
+      <select id="histFilter" class="field select-in"><option value="">All packs</option></select>
     </div>
+    <p id="histCount" class="muted small hist-count"></p>
     <p id="histEmpty" class="muted small empty" role="status">Loading your stickers…</p>
     <div id="grid" class="grid"></div>
   </section>

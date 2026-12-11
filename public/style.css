@@ -84,7 +84,7 @@ html { scroll-padding-top: 80px; }
 }
 @media (min-width: 900px) {
   .layout { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
-  .conn { grid-row: span 2; position: sticky; top: 84px; }
+  .conn { grid-row: span 3; position: sticky; top: 84px; }
 }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; min-width: 0; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -136,6 +136,14 @@ html { scroll-padding-top: 80px; }
   border-radius: var(--r); padding: 9px 12px; font: inherit; font-size: 1rem; /* 16px stops iOS zoom-on-focus */
 }
 .field::placeholder { color: var(--muted); }
+/* Native select (keeps the phone's own picker), with a white chevron instead of the OS arrow. */
+.select-in {
+  appearance: none; -webkit-appearance: none; flex: 0 1 auto; max-width: 100%; min-width: 0; padding-right: 36px;
+  text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+  background: var(--bg2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px;
+}
+.select-in:hover { border-color: var(--text); }
+.select-in option { background: var(--card); color: var(--text); }
 .pair-code {
   font-family: ui-monospace, Menlo, monospace; font-size: 1.6rem; letter-spacing: .12em; text-align: center;
   background: var(--bg2); border: 1px dashed var(--text); border-radius: var(--r); padding: 12px; margin-bottom: 8px;
@@ -236,6 +244,24 @@ input[type=range] { width: 100%; min-height: 32px; accent-color: #fff; }
 .toggle-row input:checked + .toggle { background: var(--accent); border-color: var(--accent); }
 .toggle-row input:checked + .toggle::after { transform: translateX(18px); background: var(--accent-ink); }
 
+#packSelect { width: min(100%, 240px); }
+.pack-hint { margin: -6px 0 6px; }
+
+/* packs */
+.packs-intro { margin: -4px 0 12px; }
+.pack-form { display: grid; gap: 12px; padding: 14px; margin-bottom: 14px; border: 1px solid var(--ctl); border-radius: var(--r); background: var(--bg2); }
+.form-field { display: grid; gap: 6px; }
+.form-field label { font-size: .95rem; font-weight: 600; }
+.form-field .muted.small { margin: 0; }
+.pack-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.pack-row { padding: 12px 0; display: grid; gap: 10px; }
+.pack-row + .pack-row { border-top: 1px solid var(--line); }
+.pack-name { font-weight: 700; overflow-wrap: anywhere; }
+.pack-meta { margin-top: 2px; overflow-wrap: anywhere; }
+.pack-tag { display: inline-block; margin-left: 6px; font-size: .75rem; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--text); font-weight: 600; vertical-align: 2px; }
+.pack-row .row > .btn { flex: 1 1 120px; }
+.pack-row .btn.confirm { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
 /* Action footer: the one primary button of the editor, with its status underneath. */
 .actions { margin-top: 16px; display: grid; gap: 8px; }
 .note { margin: 0; padding: 8px 12px; border-radius: var(--r); background: var(--raise); border: 1px dashed var(--ctl); }
@@ -267,6 +293,15 @@ input[type=range] { width: 100%; min-height: 32px; accent-color: #fff; }
 /* history */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
 .empty { padding: 12px 0; margin: 0; }
+#histFilter { width: min(60%, 220px); min-height: 40px; } /* selects stay at 16px: smaller makes iOS zoom in */
+.hist-count { margin: -4px 0 10px; }
+.hist-count:empty { display: none; }
+.tile-pack {
+  display: block; width: 100%; min-height: 40px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  font-size: 1rem; color: var(--muted); background-color: var(--card); padding: 8px 32px 8px 10px; background-position: right 8px center;
+}
+.tile-pack:hover, .tile-pack:focus-visible { color: var(--text); }
+.tile-pack:focus-visible { outline-offset: -2px; }
 .tile { position: relative; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: var(--card); }
 .tile-img {
   aspect-ratio: 1; width: 100%; display: grid; place-items: center; padding: 0; border: 0; color: inherit; font: inherit;
