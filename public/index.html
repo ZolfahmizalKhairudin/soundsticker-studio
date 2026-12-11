@@ -144,19 +144,23 @@
           <h3 class="block-title">Clip</h3>
           <button id="playClip" class="btn ghost small" type="button">▶ Play clip</button>
         </div>
-        <div class="trim">
-          <div class="trim-row">
-            <label for="startRange">Start</label>
-            <input id="startRange" type="range" min="0" max="0" step="0.1" value="0">
-            <output id="startOut" for="startRange">0.0s</output>
-          </div>
-          <div class="trim-row">
-            <label for="lenRange">Length</label>
-            <input id="lenRange" type="range" min="0.5" max="10" step="0.1" value="10">
-            <output id="lenOut" for="lenRange">10.0s</output>
-          </div>
-          <div class="timeline" aria-hidden="true"><div id="tlSel" class="tl-sel"></div></div>
+        <div class="trim-readout">
+          <span id="clipRange" class="mono">0.0s to 0.0s</span>
+          <span id="clipLen" class="mono strong">0.0s</span>
         </div>
+        <!-- Trimmer: a strip of frames with a window you drag by its edges or its middle. -->
+        <div id="trimmer" class="trimmer">
+          <div id="trimTrack" class="trim-track">
+            <canvas id="strip" class="strip" aria-hidden="true"></canvas>
+            <div id="shadeL" class="trim-shade" aria-hidden="true"></div>
+            <div id="shadeR" class="trim-shade" aria-hidden="true"></div>
+            <div id="trimSel" class="trim-sel" aria-hidden="true"></div>
+            <div id="playhead" class="playhead" aria-hidden="true" hidden></div>
+            <div id="hStart" class="trim-handle start" role="slider" tabindex="0" aria-label="Clip start" aria-valuemin="0"></div>
+            <div id="hEnd" class="trim-handle end" role="slider" tabindex="0" aria-label="Clip end" aria-valuemin="0"></div>
+          </div>
+        </div>
+        <p class="muted small hint">Drag the edges to set the start and end, or drag the middle to move the whole clip. Tap the strip to jump there. Up to <span id="maxSec">10</span> seconds.</p>
       </div>
 
       <div class="block">
