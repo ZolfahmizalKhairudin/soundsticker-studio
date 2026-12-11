@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0e1512">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SoundSticker">
 <title>SoundSticker Studio</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔊</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='white'/><path d='M11 5 6 9H3v6h3l5 4z' fill='black'/><path d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13' stroke='black' stroke-width='2.2' fill='none' stroke-linecap='round'/></svg>">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -107,6 +107,10 @@
     </label>
 
     <div id="editor" hidden>
+      <div class="file-bar">
+        <span id="fileName" class="file-name ellipsis"></span>
+        <button id="changeFile" class="btn ghost small" type="button">Change file</button>
+      </div>
       <div id="preview" class="preview">
         <video id="video" playsinline muted preload="metadata"></video>
         <img id="imgPreview" alt="Selected image" hidden>
@@ -120,22 +124,26 @@
           </div>
         </div>
       </div>
-      <div class="crop-bar">
-        <div class="seg" role="radiogroup" aria-label="Crop shape">
-          <input type="radio" name="shape" id="sSquare" value="square" checked><label for="sSquare">Square</label>
-          <input type="radio" name="shape" id="sFree" value="free"><label for="sFree">Free</label>
+      <div class="block">
+        <div class="block-head">
+          <h3 class="block-title" id="cropH">Crop</h3>
+          <button id="cropReset" class="btn ghost small" type="button">Reset crop</button>
         </div>
-        <span id="cropInfo" class="muted small" aria-label="Crop size in pixels"></span>
-        <button id="cropReset" class="link" type="button">Reset crop</button>
-      </div>
-      <p class="muted small hint">Drag the box to move it. Drag a corner or edge to resize. Free crops keep their shape and get see-through sides.</p>
-      <div class="file-row">
-        <span id="fileName" class="muted small ellipsis"></span>
-        <button id="changeFile" class="link" type="button">Change file</button>
+        <div class="crop-row">
+          <div class="seg" role="radiogroup" aria-labelledby="cropH">
+            <input type="radio" name="shape" id="sSquare" value="square" checked><label for="sSquare">Square</label>
+            <input type="radio" name="shape" id="sFree" value="free"><label for="sFree">Free</label>
+          </div>
+          <span id="cropInfo" class="muted small"></span>
+        </div>
+        <p class="muted small hint">Drag the box to move it. Drag a corner or edge to resize. Free crops keep their shape and get see-through sides.</p>
       </div>
 
-      <div id="trimBox">
-        <h3 class="section-label">Clip</h3>
+      <div id="trimBox" class="block">
+        <div class="block-head">
+          <h3 class="block-title">Clip</h3>
+          <button id="playClip" class="btn ghost small" type="button">▶ Play clip</button>
+        </div>
         <div class="trim">
           <div class="trim-row">
             <label for="startRange">Start</label>
@@ -148,11 +156,11 @@
             <output id="lenOut" for="lenRange">10.0s</output>
           </div>
           <div class="timeline" aria-hidden="true"><div id="tlSel" class="tl-sel"></div></div>
-          <button id="playClip" class="btn ghost small" type="button">▶ Play selected part</button>
         </div>
       </div>
 
-      <h3 class="section-label">Options</h3>
+      <div class="block">
+      <div class="block-head"><h3 class="block-title">Options</h3></div>
       <div class="opts">
         <div class="opt">
           <span class="opt-label" id="typeLbl">Sticker type</span>
@@ -164,7 +172,7 @@
         <p id="typeNote" class="muted small" hidden>Sound stickers need a video. Images make normal stickers.</p>
         <div class="opt">
           <label class="opt-label" for="emoji">Emoji tag</label>
-          <input id="emoji" class="field emoji-in" maxlength="8" placeholder="🔊">
+          <input id="emoji" class="field emoji-in" maxlength="8" placeholder="Optional">
         </div>
         <label class="opt toggle-row">
           <span class="opt-label">Send to my WhatsApp when ready</span>
@@ -172,17 +180,20 @@
           <span class="toggle" aria-hidden="true"></span>
         </label>
       </div>
-
-      <button id="goBtn" class="btn primary wide" type="button" aria-describedby="sendNote">Make &amp; send sticker</button>
-      <p id="sendNote" class="note small" hidden>WhatsApp isn't linked yet. The sticker will be saved here, not sent.</p>
-      <div id="progress" class="progress" hidden>
-        <div class="bar"><div id="barFill"></div></div>
-        <div class="progress-row">
-          <div id="progressText" class="muted small" role="status">Uploading…</div>
-          <button id="cancelBtn" class="link" type="button">Cancel</button>
-        </div>
       </div>
-      <p id="createErr" class="err" role="alert"></p>
+
+      <div class="actions">
+        <button id="goBtn" class="btn primary wide" type="button" aria-describedby="sendNote">Make &amp; send sticker</button>
+        <p id="sendNote" class="note small" hidden>WhatsApp isn't linked yet. The sticker will be saved here, not sent.</p>
+        <div id="progress" class="progress" hidden>
+          <div class="bar"><div id="barFill"></div></div>
+          <div class="progress-row">
+            <div id="progressText" class="muted small" role="status">Uploading…</div>
+            <button id="cancelBtn" class="btn ghost small" type="button">Cancel</button>
+          </div>
+        </div>
+        <p id="createErr" class="err" role="alert"></p>
+      </div>
     </div>
 
     <div id="result" class="result" hidden>
@@ -192,10 +203,10 @@
         <div id="resMeta" class="muted small"></div>
         <audio id="resAudio" controls preload="none" hidden></audio>
         <div class="row">
-          <button id="resSend" class="btn small" type="button">Send to WhatsApp</button>
-          <a id="resDl" class="btn ghost small" download>Download .webp</a>
+          <button id="resSend" class="btn primary" type="button">Send to WhatsApp</button>
+          <a id="resDl" class="btn" download>Download .webp</a>
         </div>
-        <button id="newBtn" class="link" type="button">Make another</button>
+        <button id="newBtn" class="btn ghost" type="button">Make another sticker</button>
       </div>
     </div>
   </section>
