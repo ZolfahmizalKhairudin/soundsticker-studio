@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1512">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SoundSticker">
+<title>SoundSticker Studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔊</text></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="lock" class="lock" hidden>
+  <form id="lockForm" class="lock-card">
+    <div class="logo-mark big">🔊</div>
+    <h1>SoundSticker Studio</h1>
+    <p class="muted">Enter your PIN</p>
+    <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" required>
+    <button class="btn primary" type="submit">Unlock</button>
+    <p id="lockErr" class="err"></p>
+  </form>
+</div>
+
+<header class="top">
+  <div class="brand">
+    <div class="logo-mark">🔊</div>
+    <div>
+      <div class="brand-name">SoundSticker Studio</div>
+      <div class="brand-sub">Personal WhatsApp sticker maker</div>
+    </div>
+  </div>
+  <button id="statusPill" class="pill" data-state="connecting" type="button">
+    <span class="dot"></span><span id="statusText">Connecting…</span>
+  </button>
+</header>
+
+<main class="layout">
+  <!-- WhatsApp connection -->
+  <section id="connCard" class="card conn">
+    <div class="card-head">
+      <h2>WhatsApp connection</h2>
+      <span id="connBadge" class="badge">—</span>
+    </div>
+
+    <div id="connOpen" class="conn-open" hidden>
+      <div class="me">
+        <div class="avatar">✓</div>
+        <div>
+          <div class="me-name" id="meName">Connected</div>
+          <div class="muted small" id="meId"></div>
+        </div>
+      </div>
+      <p class="muted small">Stickers go to your <b>Message yourself</b> chat.</p>
+      <button id="logoutBtn" class="btn ghost small" type="button">Log out</button>
+    </div>
+
+    <div id="connLink" class="conn-link" hidden>
+      <div class="qr-wrap">
+        <img id="qrImg" alt="WhatsApp QR code" hidden>
+        <div id="qrPlaceholder" class="qr-ph">Waiting for QR…</div>
+      </div>
+      <ol class="steps">
+        <li>Open WhatsApp on your phone</li>
+        <li>Settings → <b>Linked devices</b> → <b>Link a device</b></li>
+        <li>Scan this QR code</li>
+      </ol>
+      <details class="pair">
+        <summary>Opened this page on the same phone? Use a code instead</summary>
+        <form id="pairForm" class="pair-form">
+          <input id="pairPhone" type="tel" inputmode="numeric" placeholder="60123456789" autocomplete="tel">
+          <button class="btn small" type="submit">Get code</button>
+        </form>
+        <div id="pairCode" class="pair-code" hidden></div>
+        <p class="muted small">In WhatsApp: Linked devices → Link a device → <b>Link with phone number instead</b>, then type the code.</p>
+      </details>
+    </div>
+
+    <div id="connRetry" class="conn-retry" hidden>
+      <p id="retryMsg" class="muted">The QR code expired.</p>
+      <button id="reconnectBtn" class="btn" type="button">Show new QR</button>
+    </div>
+
+    <p class="risk small">Uses an unofficial WhatsApp library (Baileys). Linking carries some risk of your account being restricted. Keep it to personal use.</p>
+  </section>
+
+  <!-- Create -->
+  <section class="card create">
+    <div class="card-head"><h2>Make a sticker</h2></div>
+
+    <label id="drop" class="drop">
+      <input id="fileInput" type="file" accept="video/*,.mov,.mp4,.webm,image/gif,image/png,image/jpeg,image/webp">
+      <div class="drop-inner">
+        <div class="drop-icon">＋</div>
+        <div><b>Choose a video</b></div>
+        <div class="muted small">MP4, MOV, WEBM · up to 10 seconds used</div>
+      </div>
+    </label>
+
+    <div id="editor" hidden>
+      <div id="preview" class="preview">
+        <video id="video" playsinline muted preload="metadata"></video>
+        <img id="imgPreview" alt="" hidden>
+        <div id="cropStage" class="crop-stage" hidden>
+          <div id="cropBox" class="crop-box">
+            <div class="crop-grid"></div>
+            <span class="hdl" data-h="nw"></span><span class="hdl" data-h="ne"></span>
+            <span class="hdl" data-h="sw"></span><span class="hdl" data-h="se"></span>
+            <span class="hdl edge" data-h="n"></span><span class="hdl edge" data-h="s"></span>
+            <span class="hdl edge" data-h="w"></span><span class="hdl edge" data-h="e"></span>
+          </div>
+        </div>
+      </div>
+      <div class="crop-bar">
+        <div class="seg" role="radiogroup" aria-label="Crop shape">
+          <input type="radio" name="shape" id="sSquare" value="square" checked><label for="sSquare">◻ Square</label>
+          <input type="radio" name="shape" id="sFree" value="free"><label for="sFree">⛶ Free</label>
+        </div>
+        <span id="cropInfo" class="muted small"></span>
+        <button id="cropReset" class="link" type="button">Reset</button>
+      </div>
+      <p class="muted small hint">Drag the box to move it, drag the corners or edges to resize. Free crops keep their shape and get transparent sides on the sticker.</p>
+      <div class="file-row">
+        <span id="fileName" class="muted small ellipsis"></span>
+        <button id="changeFile" class="link" type="button">Change</button>
+      </div>
+
+      <div id="trimBox" class="trim">
+        <div class="trim-row">
+          <label for="startRange">Start</label>
+          <input id="startRange" type="range" min="0" max="0" step="0.1" value="0">
+          <output id="startOut">0.0s</output>
+        </div>
+        <div class="trim-row">
+          <label for="lenRange">Length</label>
+          <input id="lenRange" type="range" min="0.5" max="10" step="0.1" value="10">
+          <output id="lenOut">10.0s</output>
+        </div>
+        <div class="timeline"><div id="tlSel" class="tl-sel"></div></div>
+        <button id="playClip" class="btn ghost small" type="button">▶ Play selected part</button>
+      </div>
+
+      <div class="opts">
+        <div class="opt">
+          <span class="opt-label">Sticker type</span>
+          <div class="seg" role="radiogroup">
+            <input type="radio" name="type" id="tSound" value="sound" checked><label for="tSound">🔊 Sound</label>
+            <input type="radio" name="type" id="tNormal" value="normal"><label for="tNormal">Normal</label>
+          </div>
+        </div>
+        <div class="opt">
+          <label class="opt-label" for="emoji">Emoji</label>
+          <input id="emoji" class="emoji-in" maxlength="8" placeholder="🔊">
+        </div>
+        <label class="opt toggle-row">
+          <span class="opt-label">Auto-send to my WhatsApp</span>
+          <input id="autoSend" type="checkbox" checked>
+          <span class="toggle"></span>
+        </label>
+      </div>
+
+      <button id="goBtn" class="btn primary wide" type="button">Generate &amp; Send Sticker</button>
+      <div id="progress" class="progress" hidden>
+        <div class="bar"><div id="barFill"></div></div>
+        <div id="progressText" class="muted small">Uploading…</div>
+      </div>
+      <p id="createErr" class="err"></p>
+    </div>
+
+    <div id="result" class="result" hidden>
+      <div class="result-sticker"><img id="resImg" alt="Generated sticker"></div>
+      <div class="result-info">
+        <div id="resTitle" class="res-title">Sticker ready</div>
+        <div id="resMeta" class="muted small"></div>
+        <audio id="resAudio" controls preload="none" hidden></audio>
+        <div class="row">
+          <button id="resSend" class="btn small" type="button">Send to WhatsApp</button>
+          <a id="resDl" class="btn ghost small" download>Download .webp</a>
+        </div>
+        <button id="newBtn" class="link" type="button">Make another</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section class="card history">
+    <div class="card-head">
+      <h2>History</h2>
+      <span id="histCount" class="muted small"></span>
+    </div>
+    <div id="histEmpty" class="muted small empty">No stickers yet.</div>
+    <div id="grid" class="grid"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

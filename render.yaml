@@ -1,0 +1,18 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: soundsticker-studio
+    runtime: docker
+    plan: starter            # must be paid: free instances sleep and lose the WhatsApp login
+    region: singapore        # closest to Malaysia
+    healthCheckPath: /healthz
+    autoDeploy: true
+    disk:
+      name: data
+      mountPath: /var/data   # WhatsApp login + sticker history live here
+      sizeGB: 1
+    envVars:
+      - key: APP_PIN
+        sync: false          # Render asks you to type this when you create the Blueprint
+      - key: DATA_DIR
+        value: /var/data
