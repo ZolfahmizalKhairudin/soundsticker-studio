@@ -111,7 +111,7 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 }
 .badge.ok { color: var(--text); border: 1px solid var(--text); }
 
-/* buttons: primary = solid white, secondary = filled grey with outline, ghost = outline only */
+/* buttons: two styles only. Primary = solid white (one per area), everything else = grey fill with outline. */
 .btn {
   appearance: none; border: 1px solid var(--ctl); background: var(--raise); color: var(--text);
   font: inherit; font-weight: 600; min-height: 44px; padding: var(--s2) var(--s4); border-radius: var(--r);
@@ -124,7 +124,6 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.primary:hover:not(:disabled) { background: #e5e5e5; border-color: #e5e5e5; }
 .btn.primary:active:not(:disabled) { background: #d4d4d4; }
-.btn.ghost { background: transparent; }
 .btn.small { min-height: 40px; padding: var(--s2) var(--s3); font-size: .9375rem; }
 .btn.wide { width: 100%; min-height: 52px; font-size: 1rem; }
 .row { display: flex; gap: var(--s2); flex-wrap: wrap; }
