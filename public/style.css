@@ -13,7 +13,16 @@
   --accent-ink: #000;
   --r-lg: 16px;         /* cards, preview, drop zone, tiles */
   --r: 12px;            /* buttons, inputs, segmented controls */
-  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Apple's own pairing: SF Pro Display for titles, SF Pro Text for reading, SF Mono for numbers.
+     -apple-system gives the real SF fonts on iPhone/Mac; Windows 11 gets Segoe UI Variable. */
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  /* The one colour exception (user rule): connection dot. Apple dark-mode system green/red, 9.79:1 and 5.81:1. */
+  --ok: #30d158;
+  --bad: #ff453a;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  font-family: var(--font-text);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -26,9 +35,11 @@ body {
 }
 [hidden] { display: none !important; }
 h1, h2, h3 { margin: 0; }
-h2 { font-size: 1.05rem; font-weight: 700; }
+body { font-size: 1.0625rem; letter-spacing: -.011em; } /* 17px body, Apple's reading size */
+h1, h2, h3, .brand-name, .res-title, .pack-name { font-family: var(--font-display); letter-spacing: -.022em; }
+h2 { font-size: 1.25rem; font-weight: 700; }
 .muted { color: var(--muted); }
-.small { font-size: .875rem; }
+.small { font-size: .9375rem; letter-spacing: -.006em; } /* 15px, Apple "subheadline" */
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -43,7 +54,7 @@ button:disabled, input:disabled + label { cursor: not-allowed; }
 .toggle-row input:focus-visible + .toggle,
 .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Keep the sticky header from covering a focused control (WCAG 2.4.11). */
-html { scroll-padding-top: 80px; }
+html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 
 /* header: the one blurred surface */
 .top {
@@ -62,19 +73,23 @@ html { scroll-padding-top: 80px; }
 .logo-mark svg { width: 22px; height: 22px; }
 .logo-mark.big { width: 64px; height: 64px; border-radius: var(--r-lg); margin: 0 auto 12px; }
 .logo-mark.big svg { width: 34px; height: 34px; }
-.brand-name { font-weight: 800; }
+.brand-name { font-weight: 700; }
 .brand-sub { font-size: .8rem; color: var(--muted); }
 .pill {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border-radius: 999px;
   background: var(--bg2); border: 1px solid var(--ctl); color: var(--text);
   font: inherit; font-size: .85rem; white-space: nowrap;
 }
-/* Dot shape carries the state: ring = waiting, filled = linked, crossed square = offline. */
-.pill .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--text); flex: none; }
-.pill[data-state="open"] .dot { background: var(--text); }
+/* Green = connected, red = not connected. Shape still tells them apart without colour:
+   filled = linked, red ring = waiting/linking, red crossed square = offline. */
+.pill .dot {
+  width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bad); flex: none;
+  transition: background-color .3s var(--ease), border-color .3s var(--ease), border-radius .3s var(--ease);
+}
+.pill[data-state="open"] .dot { background: var(--ok); border-color: var(--ok); }
 .pill[data-state="off"] .dot {
-  border-radius: 2px; border-color: var(--muted);
-  background: linear-gradient(45deg, transparent 42%, var(--muted) 42% 58%, transparent 58%);
+  border-radius: 2px;
+  background: linear-gradient(45deg, transparent 42%, var(--bad) 42% 58%, transparent 58%);
 }
 
 /* layout */
@@ -84,7 +99,7 @@ html { scroll-padding-top: 80px; }
 }
 @media (min-width: 900px) {
   .layout { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
-  .conn { grid-row: span 3; position: sticky; top: 84px; }
+  .conn { grid-row: span 3; position: sticky; top: calc(84px + env(safe-area-inset-top)); }
 }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; min-width: 0; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -108,7 +123,7 @@ html { scroll-padding-top: 80px; }
 .btn.primary:hover:not(:disabled) { background: #e5e5e5; border-color: #e5e5e5; }
 .btn.primary:active:not(:disabled) { background: #d4d4d4; }
 .btn.ghost { background: transparent; }
-.btn.small { min-height: 40px; padding: 8px 14px; font-size: .9rem; }
+.btn.small { min-height: 40px; padding: 8px 14px; font-size: .9375rem; }
 .btn.wide { width: 100%; min-height: 52px; font-size: 1rem; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .row > .btn { flex: 1 1 140px; }
@@ -145,7 +160,7 @@ html { scroll-padding-top: 80px; }
 .select-in:hover { border-color: var(--text); }
 .select-in option { background: var(--card); color: var(--text); }
 .pair-code {
-  font-family: ui-monospace, Menlo, monospace; font-size: 1.6rem; letter-spacing: .12em; text-align: center;
+  font-family: var(--font-mono); font-size: 1.6rem; letter-spacing: .12em; text-align: center;
   background: var(--bg2); border: 1px dashed var(--text); border-radius: var(--r); padding: 12px; margin-bottom: 8px;
 }
 .conn-retry { text-align: center; padding: 10px 0; }
@@ -170,7 +185,7 @@ html { scroll-padding-top: 80px; }
 /* editor: every block is a header row (title left, its own action right) over its content */
 .block { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; margin-bottom: 8px; }
-.block-title { font-size: .95rem; font-weight: 700; }
+.block-title { font-size: 1.0625rem; font-weight: 600; } /* Apple "headline": 17px semibold */
 .file-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .file-bar .file-name { flex: 1; font-weight: 600; }
 .preview {
@@ -207,7 +222,7 @@ html { scroll-padding-top: 80px; }
 .hdl[data-h=e]::after { right: -2px; top: 5px; width: 8px; height: 20px; }
 .crop-box.square .edge { display: none; }
 .crop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-#cropInfo { font-variant-numeric: tabular-nums; }
+#cropInfo, .trim-row output { font-family: var(--font-mono); font-size: .875rem; letter-spacing: 0; }
 .hint { margin: 8px 2px 0; }
 
 .trim { display: grid; gap: 8px; }
@@ -254,13 +269,30 @@ input[type=range] { width: 100%; min-height: 32px; accent-color: #fff; }
 .form-field label { font-size: .95rem; font-weight: 600; }
 .form-field .muted.small { margin: 0; }
 .pack-list { list-style: none; margin: 0; padding: 0; display: grid; }
-.pack-row { padding: 12px 0; display: grid; gap: 10px; }
+/* Each pack is one tappable row (name + details); its buttons or edit form slide open under it. */
 .pack-row + .pack-row { border-top: 1px solid var(--line); }
-.pack-name { font-weight: 700; overflow-wrap: anywhere; }
-.pack-meta { margin-top: 2px; overflow-wrap: anywhere; }
-.pack-tag { display: inline-block; margin-left: 6px; font-size: .75rem; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--text); font-weight: 600; vertical-align: 2px; }
+.pack-toggle {
+  width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 12px 2px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; border-radius: var(--r);
+}
+@media (hover: hover) { .pack-toggle:hover .pack-name { text-decoration: underline; text-underline-offset: 3px; } }
+.pack-text { flex: 1; min-width: 0; }
+.pack-name { display: block; font-weight: 600; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.pack-meta { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.pack-tag {
+  display: inline-block; margin-left: 6px; font-family: var(--font-text); font-size: .75rem; letter-spacing: 0;
+  padding: 1px 8px; border-radius: 99px; border: 1px solid var(--text); font-weight: 600; vertical-align: 2px;
+}
+.chev { width: 20px; height: 20px; flex: none; color: var(--muted); transition: transform .28s var(--ease); }
+.pack-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); color: var(--text); }
+/* Height is animated from app.js (measured), so content of any length slides smoothly. */
+.pack-panel { overflow: hidden; }
+.pack-panel-inner { padding: 2px 2px 14px; display: grid; gap: 10px; }
+.pack-panel .note-line { margin: 0; }
 .pack-row .row > .btn { flex: 1 1 120px; }
 .pack-row .btn.confirm { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.pack-panel .pack-form { margin: 0; }
+#packForm { overflow: hidden; }
 
 /* Action footer: the one primary button of the editor, with its status underneath. */
 .actions { margin-top: 16px; display: grid; gap: 8px; }
@@ -285,7 +317,7 @@ input[type=range] { width: 100%; min-height: 32px; accent-color: #fff; }
   background: repeating-conic-gradient(#1a1a1a 0 25%, #141414 0 50%) 0 0 / 20px 20px;
 }
 .result-sticker img { width: 92%; height: 92%; object-fit: contain; }
-.res-title { font-weight: 800; font-size: 1.15rem; margin-bottom: 4px; }
+.res-title { font-weight: 700; font-size: 1.375rem; margin-bottom: 4px; }
 .result audio { width: 100%; margin: 8px 0; height: 40px; }
 .result .row { margin: 10px 0 8px; }
 .result #newBtn { width: 100%; }
@@ -336,7 +368,7 @@ input[type=range] { width: 100%; min-height: 32px; accent-color: #fff; }
 /* lock */
 .lock { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; padding: 20px; }
 .lock-card { width: 100%; max-width: 320px; text-align: center; display: grid; gap: 10px; }
-.lock-card h1 { font-size: 1.3rem; }
+.lock-card h1 { font-size: 1.75rem; font-weight: 700; }
 .lock-card .field { text-align: center; font-size: 1.2rem; letter-spacing: .3em; }
 
 @media (prefers-reduced-motion: reduce) {

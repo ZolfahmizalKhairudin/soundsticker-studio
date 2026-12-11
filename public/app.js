@@ -505,16 +505,87 @@ function updatePackHint() {
 els.packSelect.addEventListener('change', () => { store.set(PACK_KEY, els.packSelect.value); updatePackHint(); });
 els.managePacks.addEventListener('click', () => { scrollToEl(els.packsCard); els.newPackBtn.focus({ preventScroll: true }); });
 
+// ---------- slide animation ----------
+// Heights are measured, so panels of any length slide smoothly. Reduced motion = instant.
+const SLIDE = { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+function slideOpen(el) {
+  el.hidden = false;
+  if (reduceMotion()) return;
+  el.animate([{ height: '0px', opacity: 0 }, { height: `${el.scrollHeight}px`, opacity: 1 }], SLIDE);
+}
+function slideClose(el) {
+  if (el.hidden) return Promise.resolve();
+  if (reduceMotion()) { el.hidden = true; return Promise.resolve(); }
+  const a = el.animate([{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0 }], { ...SLIDE, duration: 220 });
+  return a.finished.catch(() => {}).then(() => { el.hidden = true; });
+}
+// Change what is inside an open panel, then slide its height from the old size to the new one.
+function resizeWhile(el, change) {
+  const from = el.offsetHeight;
+  change();
+  if (reduceMotion()) return;
+  const to = el.offsetHeight;
+  if (from !== to) el.animate([{ height: `${from}px` }, { height: `${to}px` }], SLIDE);
+}
+
+// ---------- pack rows: tap the name to open its buttons; Edit opens the form in the row ----------
+let openPackId = null;
+const packFormSlot = $('packFormSlot');
+function rowParts(id) {
+  const li = id && els.packList.querySelector(`.pack-row[data-id="${id}"]`);
+  if (!li) return null;
+  return {
+    li,
+    toggle: li.querySelector('.pack-toggle'),
+    panel: li.querySelector('.pack-panel'),
+    inner: li.querySelector('.pack-panel-inner'),
+    actions: li.querySelector('.pack-actions'),
+  };
+}
+// Put the form back in its slot (hidden) and show every row's buttons again.
+function parkForm() {
+  els.packForm.hidden = true;
+  packFormSlot.append(els.packForm);
+  editingPackId = null;
+  els.packList.querySelectorAll('.pack-actions').forEach((r) => { r.hidden = false; });
+}
+
 function renderPackList() {
+  if (els.packForm.closest('.pack-row')) parkForm();
   els.packsEmpty.hidden = true;
+  if (!packById(openPackId)) openPackId = null;
   els.packList.replaceChildren(...packs.map(packRow));
+}
+
+function togglePack(id) {
+  const prev = rowParts(openPackId);
+  if (prev) {
+    prev.toggle.setAttribute('aria-expanded', 'false');
+    const hadForm = prev.panel.contains(els.packForm);
+    slideClose(prev.panel).then(() => { if (hadForm) parkForm(); });
+  }
+  openPackId = openPackId === id ? null : id;
+  const next = rowParts(openPackId);
+  if (next) {
+    next.toggle.setAttribute('aria-expanded', 'true');
+    slideOpen(next.panel);
+  }
 }
 
 function packRow(p) {
   const li = document.createElement('li');
   li.className = 'pack-row';
-  const info = document.createElement('div');
-  const name = document.createElement('div');
+  li.dataset.id = p.id;
+  const open = openPackId === p.id;
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'pack-toggle';
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.setAttribute('aria-controls', `pack-panel-${p.id}`);
+  const text = document.createElement('span');
+  text.className = 'pack-text';
+  const name = document.createElement('span');
   name.className = 'pack-name';
   name.textContent = p.name;
   if (p.isDefault) {
@@ -522,13 +593,30 @@ function packRow(p) {
     tag.className = 'pack-tag'; tag.textContent = 'Default';
     name.append(tag);
   }
-  const meta = document.createElement('div');
+  const meta = document.createElement('span');
   meta.className = 'pack-meta muted small';
-  meta.textContent = `${byLine(p)} · ${countLabel(p.count)}${p.isDefault ? ' · stickers from deleted packs move here' : ''}`;
-  info.append(name, meta);
+  meta.textContent = `${byLine(p)} · ${countLabel(p.count)}`;
+  text.append(name, meta);
+  toggle.append(text);
+  toggle.insertAdjacentHTML('beforeend',
+    '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+  toggle.addEventListener('click', () => togglePack(p.id));
+
+  const panel = document.createElement('div');
+  panel.className = 'pack-panel';
+  panel.id = `pack-panel-${p.id}`;
+  panel.hidden = !open;
+  const inner = document.createElement('div');
+  inner.className = 'pack-panel-inner';
+  if (p.isDefault) {
+    const note = document.createElement('p');
+    note.className = 'muted small note-line';
+    note.textContent = 'Default pack. Stickers from deleted packs move here.';
+    inner.append(note);
+  }
 
   const row = document.createElement('div');
-  row.className = 'row';
+  row.className = 'row pack-actions';
   const btn = (label, onClick, variant = '') => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = `btn small ${variant}`; b.textContent = label;
@@ -541,14 +629,16 @@ function packRow(p) {
   btn('Edit', (b) => openPackForm(p, b));
   btn('Send all', (b) => sendPack(p, b));
   if (!p.isDefault) btn('Delete', (b) => deletePack(p, b), 'ghost');
-  li.append(info, row);
+  inner.append(row);
+  panel.append(inner);
+  li.append(toggle, panel);
   return li;
 }
 
 function openPackForm(p = null, opener = els.newPackBtn) {
   editingPackId = p?.id || null;
   packFormOpener = opener;
-  els.packFormH.textContent = p ? `Edit "${p.name}"` : 'New pack';
+  els.packFormH.textContent = p ? 'Edit pack' : 'New pack'; // inside the row, the name is right above
   els.packSave.textContent = p ? 'Save changes' : 'Create pack';
   els.packName.value = p ? p.name : '';
   els.packCreator.value = p ? p.publisher : (store.get(CREATOR_KEY) || '');
@@ -559,15 +649,44 @@ function openPackForm(p = null, opener = els.newPackBtn) {
     : '';
   els.packFormErr.textContent = '';
   els.packName.removeAttribute('aria-invalid');
-  els.packForm.hidden = false;
-  els.newPackBtn.setAttribute('aria-expanded', 'true');
-  scrollToEl(els.packForm);
+
+  // If the form is open in another pack's row, put it back there first.
+  const host = els.packForm.closest('.pack-panel');
+  if (host && (!p || host.id !== `pack-panel-${p.id}`)) resizeWhile(host, parkForm);
+  editingPackId = p?.id || null;
+
+  if (p) {
+    // Edit: the form replaces this pack's buttons, inside its row.
+    let parts = rowParts(p.id);
+    if (parts.panel.hidden) { togglePack(p.id); parts = rowParts(p.id); }
+    if (!packFormSlot.contains(els.packForm) || !els.packForm.hidden) {
+      els.packForm.hidden = true;
+      packFormSlot.append(els.packForm);
+    }
+    els.newPackBtn.setAttribute('aria-expanded', 'false');
+    resizeWhile(parts.panel, () => {
+      parts.actions.hidden = true;
+      parts.inner.append(els.packForm);
+      els.packForm.hidden = false;
+    });
+    parts.li.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' });
+  } else {
+    // New pack: the form slides open at the top of the card.
+    if (els.packForm.hidden) slideOpen(els.packForm);
+    els.newPackBtn.setAttribute('aria-expanded', 'true');
+    els.packForm.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' });
+  }
   els.packName.focus({ preventScroll: true });
 }
 function closePackForm() {
-  els.packForm.hidden = true;
-  els.newPackBtn.setAttribute('aria-expanded', 'false');
-  editingPackId = null;
+  const host = els.packForm.closest('.pack-panel');
+  if (host) {
+    resizeWhile(host, parkForm);
+  } else {
+    els.newPackBtn.setAttribute('aria-expanded', 'false');
+    editingPackId = null;
+    slideClose(els.packForm);
+  }
   if (packFormOpener?.isConnected) packFormOpener.focus(); else els.newPackBtn.focus();
 }
 els.newPackBtn.addEventListener('click', () => {
