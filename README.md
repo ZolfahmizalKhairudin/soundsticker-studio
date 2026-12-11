@@ -17,7 +17,10 @@ You only need one WhatsApp number. The app links to it as a "linked device", the
 - Auto-compresses the sticker to fit WhatsApp's limits (512×512 WebP + 48 kHz Opus)
 - **Auto-send** to your own WhatsApp
 - Links WhatsApp with a **QR code** on the page, or a **pairing code** if you only have the phone
-- **History** of every sticker: tap to hear it, send again, download, or delete
+- **Sticker packs** with a pack name and a **creator name**. WhatsApp shows both when you tap a sticker. Create, rename, change the creator, or delete a pack (its stickers move to the default pack, nothing is lost). Pick the pack when you make a sticker, move a sticker to another pack from its menu, and **Send all** to send every sticker in a pack to your own chat
+  - Renaming a pack updates the saved stickers. Stickers you already sent keep the old name in WhatsApp until you send them again
+  - WhatsApp's "add whole pack" button needs the official sticker app format, which this unofficial link cannot send, so packs arrive as single stickers in "Message yourself"
+- **History** of every sticker: tap to hear it, send again, download, delete, or filter by pack
 - Deletes temporary files after each job
 - Optional **PIN lock** so other people on the same Wi-Fi can't use it
 
@@ -157,8 +160,10 @@ Express server (server.js)
 server.js            web server + API
 src/whatsapp.js      WhatsApp link, QR/pairing code, send to self
 src/stickers.js      video → sticker pipeline + history
+src/packs.js         sticker packs (name + creator), saved in data/packs.json
 public/              the web page
 test/wire-check.js   offline check of the sound-sticker message format
+test/packs.test.js   packs: rules, pack info inside the sticker file, and the API
 data/                created at runtime (login, history, temp) — keep it private
 ```
 

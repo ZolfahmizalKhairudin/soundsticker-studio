@@ -16,6 +16,11 @@ const els = {
   result: $('result'), resImg: $('resImg'), resTitle: $('resTitle'), resMeta: $('resMeta'),
   resAudio: $('resAudio'), resSend: $('resSend'), resDl: $('resDl'), newBtn: $('newBtn'),
   grid: $('grid'), histEmpty: $('histEmpty'), histCount: $('histCount'), toast: $('toast'),
+  packSelect: $('packSelect'), packHint: $('packHint'), managePacks: $('managePacks'),
+  packsCard: $('packsCard'), newPackBtn: $('newPackBtn'), packForm: $('packForm'), packFormH: $('packFormH'),
+  packName: $('packName'), packCreator: $('packCreator'), packFormNote: $('packFormNote'), packFormErr: $('packFormErr'),
+  packSave: $('packSave'), packCancel: $('packCancel'), packsEmpty: $('packsEmpty'), packList: $('packList'),
+  histFilter: $('histFilter'),
 };
 
 let MAX = 10;
@@ -67,7 +72,7 @@ els.lockForm.addEventListener('submit', async (e) => {
     await api('/api/login', { method: 'POST', body: JSON.stringify({ pin: els.pinInput.value }) });
     els.lock.hidden = true;
     els.pinInput.value = '';
-    refreshStatus(); loadHistory();
+    refreshStatus(); refresh();
   } catch (err) { if (err.message !== 'locked') els.lockErr.textContent = err.message; }
 });
 
@@ -353,6 +358,7 @@ els.goBtn.addEventListener('click', () => {
   fd.append('duration', isVideo ? els.lenRange.value : '0');
   fd.append('emoji', els.emoji.value);
   fd.append('send', String(els.autoSend.checked));
+  if (els.packSelect.value) fd.append('packId', els.packSelect.value);
   fd.append('file', file, file.name);
 
   els.goBtn.disabled = true;
@@ -388,7 +394,7 @@ els.goBtn.addEventListener('click', () => {
     if (xhr.status === 401) return showLock();
     if (xhr.status >= 400) { els.createErr.textContent = `${data.error || 'Something went wrong.'} Try a shorter clip or a different file.`; return; }
     showResult(data.item, data);
-    loadHistory();
+    refresh();
   };
   xhr.onerror = () => {
     els.goBtn.disabled = false; els.progress.hidden = true;
@@ -410,7 +416,8 @@ function showResult(item, info = {}) {
     els.resAudio.hidden = true; els.resAudio.removeAttribute('src');
   }
   const kind = item.hasAudio ? `Sound sticker · ${item.audioSeconds}s` : 'Normal sticker';
-  els.resMeta.textContent = `${kind} · ${kb(item.webpBytes + item.audioBytes)}`;
+  const pack = packById(item.packId);
+  els.resMeta.textContent = `${kind} · ${kb(item.webpBytes + item.audioBytes)}${pack ? ` · ${pack.name}` : ''}`;
   if (item.sent) {
     els.resTitle.textContent = 'Sent to your WhatsApp ✓';
     toast('Sticker sent. Check your “Message yourself” chat.');
@@ -447,18 +454,233 @@ async function sendItem(id, btn) {
   btn.disabled = false;
 }
 
+// ---------- packs ----------
+let packs = [];
+let historyItems = [];
+let editingPackId = null;
+let packFormOpener = null;
+const PACK_KEY = 'ss_pack';
+const CREATOR_KEY = 'ss_creator';
+const packById = (id) => packs.find((p) => p.id === id) || null;
+const countLabel = (n) => `${n} sticker${n === 1 ? '' : 's'}`;
+const byLine = (p) => (p.publisher ? `by ${p.publisher}` : 'No creator name');
+const scrollToEl = (el) => el.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+function option(value, text) {
+  const o = document.createElement('option');
+  o.value = value; o.textContent = text;
+  return o;
+}
+
+async function refresh() {
+  await loadPacks();
+  await loadHistory();
+}
+
+async function loadPacks(preferId) {
+  try { ({ packs } = await api('/api/packs')); } catch (err) {
+    if (err.message === 'locked') return;
+    els.packsEmpty.hidden = false;
+    els.packsEmpty.textContent = 'Could not load your packs. Check the server is running, then reload the page.';
+    return;
+  }
+  renderPackSelect(preferId);
+  renderPackList();
+  renderHistFilter();
+}
+
+function renderPackSelect(preferId) {
+  const want = preferId || els.packSelect.value || store.get(PACK_KEY);
+  els.packSelect.replaceChildren(...packs.map((p) => option(p.id, p.name)));
+  els.packSelect.value = packById(want) ? want : (packs.find((p) => p.isDefault)?.id || '');
+  updatePackHint();
+}
+function updatePackHint() {
+  const p = packById(els.packSelect.value);
+  els.packHint.textContent = p ? `${byLine(p)} · ${countLabel(p.count)}` : '';
+}
+els.packSelect.addEventListener('change', () => { store.set(PACK_KEY, els.packSelect.value); updatePackHint(); });
+els.managePacks.addEventListener('click', () => { scrollToEl(els.packsCard); els.newPackBtn.focus({ preventScroll: true }); });
+
+function renderPackList() {
+  els.packsEmpty.hidden = true;
+  els.packList.replaceChildren(...packs.map(packRow));
+}
+
+function packRow(p) {
+  const li = document.createElement('li');
+  li.className = 'pack-row';
+  const info = document.createElement('div');
+  const name = document.createElement('div');
+  name.className = 'pack-name';
+  name.textContent = p.name;
+  if (p.isDefault) {
+    const tag = document.createElement('span');
+    tag.className = 'pack-tag'; tag.textContent = 'Default';
+    name.append(tag);
+  }
+  const meta = document.createElement('div');
+  meta.className = 'pack-meta muted small';
+  meta.textContent = `${byLine(p)} · ${countLabel(p.count)}${p.isDefault ? ' · stickers from deleted packs move here' : ''}`;
+  info.append(name, meta);
+
+  const row = document.createElement('div');
+  row.className = 'row';
+  const btn = (label, onClick, variant = '') => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `btn small ${variant}`; b.textContent = label;
+    b.setAttribute('aria-label', `${label}: ${p.name}`);
+    b.addEventListener('click', () => onClick(b));
+    row.append(b);
+    return b;
+  };
+  btn('Show stickers', () => showPack(p.id), 'ghost');
+  btn('Edit', (b) => openPackForm(p, b));
+  btn('Send all', (b) => sendPack(p, b));
+  if (!p.isDefault) btn('Delete', (b) => deletePack(p, b), 'ghost');
+  li.append(info, row);
+  return li;
+}
+
+function openPackForm(p = null, opener = els.newPackBtn) {
+  editingPackId = p?.id || null;
+  packFormOpener = opener;
+  els.packFormH.textContent = p ? `Edit "${p.name}"` : 'New pack';
+  els.packSave.textContent = p ? 'Save changes' : 'Create pack';
+  els.packName.value = p ? p.name : '';
+  els.packCreator.value = p ? p.publisher : (store.get(CREATOR_KEY) || '');
+  const sentCount = p ? historyItems.filter((i) => i.packId === p.id && i.sent).length : 0;
+  els.packFormNote.hidden = !sentCount;
+  els.packFormNote.textContent = sentCount
+    ? `${countLabel(sentCount)} in this pack ${sentCount === 1 ? 'was' : 'were'} already sent. WhatsApp keeps the old name on ${sentCount === 1 ? 'it' : 'those'}, so send again after saving.`
+    : '';
+  els.packFormErr.textContent = '';
+  els.packName.removeAttribute('aria-invalid');
+  els.packForm.hidden = false;
+  els.newPackBtn.setAttribute('aria-expanded', 'true');
+  scrollToEl(els.packForm);
+  els.packName.focus({ preventScroll: true });
+}
+function closePackForm() {
+  els.packForm.hidden = true;
+  els.newPackBtn.setAttribute('aria-expanded', 'false');
+  editingPackId = null;
+  if (packFormOpener?.isConnected) packFormOpener.focus(); else els.newPackBtn.focus();
+}
+els.newPackBtn.addEventListener('click', () => {
+  if (!els.packForm.hidden && !editingPackId) return closePackForm();
+  openPackForm(null, els.newPackBtn);
+});
+els.packCancel.addEventListener('click', closePackForm);
+els.packName.addEventListener('input', () => { els.packFormErr.textContent = ''; els.packName.removeAttribute('aria-invalid'); });
+els.packForm.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePackForm(); });
+els.packForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = els.packName.value.trim();
+  const publisher = els.packCreator.value.trim();
+  if (!name) {
+    els.packFormErr.textContent = 'Give the pack a name.';
+    els.packName.setAttribute('aria-invalid', 'true');
+    els.packName.focus();
+    return;
+  }
+  const label = els.packSave.textContent;
+  els.packSave.disabled = true; els.packSave.textContent = 'Saving…';
+  els.packFormErr.textContent = '';
+  try {
+    const body = JSON.stringify({ name, publisher });
+    if (editingPackId) {
+      const r = await api(`/api/packs/${editingPackId}`, { method: 'PATCH', body });
+      toast(r.updated ? `Pack saved. Updated ${countLabel(r.updated)}.` : 'Pack saved.');
+      closePackForm();
+      await refresh();
+    } else {
+      const r = await api('/api/packs', { method: 'POST', body });
+      store.set(PACK_KEY, r.pack.id);
+      if (publisher) store.set(CREATOR_KEY, publisher);
+      toast(`Pack "${r.pack.name}" created. New stickers go into it.`);
+      closePackForm();
+      await loadPacks(r.pack.id);
+      await loadHistory();
+    }
+  } catch (err) {
+    if (err.message !== 'locked') {
+      els.packFormErr.textContent = err.message;
+      els.packName.setAttribute('aria-invalid', 'true');
+    }
+  } finally {
+    els.packSave.disabled = false; els.packSave.textContent = label;
+  }
+});
+
+function showPack(id) {
+  els.histFilter.value = id;
+  renderHistory();
+  scrollToEl(els.histFilter.closest('.card'));
+  els.histFilter.focus({ preventScroll: true });
+}
+
+async function sendPack(p, btn) {
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const r = await api(`/api/packs/${p.id}/send`, { method: 'POST' });
+    toast(`Sent ${r.sent} of ${countLabel(r.total)} to your WhatsApp.`);
+  } catch (err) {
+    if (err.message !== 'locked') toast(`Could not send the pack: ${err.message}`, true);
+  }
+  btn.disabled = false; btn.textContent = label;
+  await loadHistory();
+}
+
+async function deletePack(p, btn) {
+  if (!btn.classList.contains('confirm')) {
+    btn.classList.add('confirm'); btn.textContent = 'Tap again to delete';
+    setTimeout(() => { if (btn.isConnected) { btn.classList.remove('confirm'); btn.textContent = 'Delete'; } }, 3000);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/packs/${p.id}`, { method: 'DELETE' });
+    toast(r.moved ? `Deleted "${p.name}". ${countLabel(r.moved)} moved to "${r.movedTo.name}".` : `Deleted "${p.name}".`);
+    if (els.histFilter.value === p.id) els.histFilter.value = '';
+  } catch (err) {
+    if (err.message !== 'locked') toast(`Could not delete the pack: ${err.message}`, true);
+  }
+  await refresh();
+  els.newPackBtn.focus();
+}
+
 // ---------- history ----------
 async function loadHistory() {
-  let items = [];
-  try { ({ items } = await api('/api/stickers')); } catch (err) {
+  try { ({ items: historyItems } = await api('/api/stickers')); } catch (err) {
     if (err.message === 'locked') return;
     els.histEmpty.hidden = false;
     els.histEmpty.textContent = 'Could not load your stickers. Check the server is running, then reload the page.';
     return;
   }
-  els.histEmpty.textContent = 'No stickers yet. Choose a video above to make your first one.';
+  renderHistory();
+}
+
+function renderHistFilter() {
+  const keep = els.histFilter.value;
+  els.histFilter.replaceChildren(option('', 'All packs'), ...packs.map((p) => option(p.id, `${p.name} (${p.count})`)));
+  els.histFilter.value = packById(keep) ? keep : '';
+}
+els.histFilter.addEventListener('change', renderHistory);
+
+function renderHistory() {
+  const filter = els.histFilter.value;
+  const items = filter ? historyItems.filter((i) => i.packId === filter) : historyItems;
+  els.histEmpty.textContent = historyItems.length
+    ? 'No stickers in this pack yet. Pick it under Options when you make a sticker, or move one here with the pack menu on a sticker.'
+    : 'No stickers yet. Choose a video above to make your first one.';
   els.histEmpty.hidden = items.length > 0;
-  els.histCount.textContent = items.length ? `${items.length} sticker${items.length > 1 ? 's' : ''}` : '';
+  els.histCount.textContent = !items.length ? ''
+    : filter ? `${countLabel(items.length)} in "${packById(filter)?.name || 'this pack'}"` : countLabel(items.length);
   els.grid.replaceChildren(...items.map(tile));
 }
 
@@ -487,6 +709,26 @@ function tile(item) {
     player.onended = () => t.classList.remove('playing');
   });
   t.querySelector('[data-a=send]').addEventListener('click', (e) => sendItem(item.id, e.currentTarget));
+
+  // Pack menu: move this sticker to another pack.
+  const sel = document.createElement('select');
+  sel.className = 'field select-in tile-pack';
+  sel.setAttribute('aria-label', 'Pack for this sticker');
+  sel.append(...packs.map((p) => option(p.id, p.name)));
+  sel.value = item.packId;
+  sel.addEventListener('change', async () => {
+    const to = packById(sel.value);
+    sel.disabled = true;
+    try {
+      await api(`/api/stickers/${item.id}`, { method: 'PATCH', body: JSON.stringify({ packId: sel.value }) });
+      toast(`Moved to "${to?.name}".${item.sent ? ' Send it again to update it in WhatsApp.' : ''}`);
+    } catch (err) {
+      if (err.message !== 'locked') toast(`Could not move the sticker: ${err.message}`, true);
+    }
+    await refresh();
+  });
+  t.querySelector('.tile-actions').before(sel);
+
   const del = t.querySelector('[data-a=del]');
   del.addEventListener('click', async () => {
     if (!del.classList.contains('confirm')) {
@@ -500,10 +742,10 @@ function tile(item) {
     } catch (err) {
       if (err.message !== 'locked') toast(`Could not delete: ${err.message}`, true);
     }
-    loadHistory();
+    refresh();
   });
   return t;
 }
 
 refreshStatus();
-loadHistory();
+refresh();

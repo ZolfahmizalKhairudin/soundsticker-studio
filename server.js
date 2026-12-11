@@ -3,11 +3,13 @@
 import express from 'express';
 import multer from 'multer';
 import os from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createWhatsApp } from './src/whatsapp.js';
 import { createStickerStore, checkFfmpeg, MAX_SECONDS } from './src/stickers.js';
+import { createPackStore, PackError } from './src/packs.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
@@ -27,6 +29,10 @@ const store = createStickerStore({
   historyDir: path.join(DATA, 'history'),
   tmpDir: path.join(DATA, 'tmp'),
 });
+const packs = createPackStore({ file: path.join(DATA, 'packs.json') });
+// Stickers made before packs existed, or left behind by a deleted pack, belong to the default pack.
+const packIdOf = (item) => (item.packId && packs.get(item.packId) ? item.packId : packs.defaultPack().id);
+const stickersIn = (packId) => store.list().filter((i) => packIdOf(i) === packId);
 
 const upload = multer({
   dest: path.join(DATA, 'tmp'),
@@ -106,7 +112,81 @@ app.post('/api/whatsapp/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/stickers', (req, res) => res.json({ items: store.list() }));
+app.get('/api/stickers', (req, res) => res.json({ items: store.list().map((i) => ({ ...i, packId: packIdOf(i) })) }));
+
+// ---------- packs ----------
+const sendPackError = (res, err) => {
+  if (err instanceof PackError) return res.status(err.status).json({ error: err.message });
+  console.error('[packs] failed:', err.message);
+  res.status(500).json({ error: 'Something went wrong with the pack. Try again.' });
+};
+
+app.get('/api/packs', (req, res) => {
+  const items = store.list();
+  res.json({
+    packs: packs.list().map((p) => ({ ...p, count: items.filter((i) => packIdOf(i) === p.id).length })),
+  });
+});
+
+app.post('/api/packs', (req, res) => {
+  try {
+    res.json({ pack: packs.create({ name: req.body?.name, publisher: req.body?.publisher }) });
+  } catch (err) { sendPackError(res, err); }
+});
+
+// Rename and/or change creator. Saved stickers get the new info written into their files.
+app.patch('/api/packs/:id', async (req, res) => {
+  try {
+    const result = await enqueue(() => {
+      const before = packs.get(req.params.id);
+      const pack = packs.update(req.params.id, { name: req.body?.name, publisher: req.body?.publisher });
+      const changed = before.name !== pack.name || before.publisher !== pack.publisher;
+      const list = changed ? stickersIn(pack.id) : [];
+      for (const item of list) store.setPack(item.id, pack);
+      return { pack, updated: list.length };
+    });
+    res.json(result);
+  } catch (err) { sendPackError(res, err); }
+});
+
+// Delete a pack. Its stickers are kept and moved to the default pack.
+app.delete('/api/packs/:id', async (req, res) => {
+  try {
+    const result = await enqueue(() => {
+      const pack = packs.get(req.params.id);
+      if (!pack) throw new PackError('That pack no longer exists.', 404);
+      if (pack.isDefault) throw new PackError('The default pack cannot be deleted.');
+      const target = packs.defaultPack();
+      const list = stickersIn(pack.id);
+      for (const item of list) store.setPack(item.id, target);
+      packs.remove(pack.id);
+      return { ok: true, moved: list.length, movedTo: target };
+    });
+    res.json(result);
+  } catch (err) { sendPackError(res, err); }
+});
+
+// Send every sticker in a pack to "Message yourself", oldest first, one at a time.
+app.post('/api/packs/:id/send', async (req, res) => {
+  const pack = packs.get(req.params.id);
+  if (!pack) return res.status(404).json({ error: 'That pack no longer exists.', sent: 0 });
+  const list = stickersIn(pack.id).reverse();
+  if (!list.length) return res.status(400).json({ error: 'This pack has no stickers yet.', sent: 0 });
+  let sent = 0;
+  try {
+    for (const item of list) {
+      const sticker = store.loadForSend(item.id);
+      if (!sticker) continue;
+      await enqueue(() => wa.sendToSelf(sticker));
+      store.update(item.id, { sent: true, sentAt: Date.now(), sendError: null });
+      sent += 1;
+      if (sent < list.length) await new Promise((r) => setTimeout(r, 700)); // don't flood WhatsApp
+    }
+    res.json({ ok: true, sent, total: list.length });
+  } catch (err) {
+    res.status(400).json({ error: err.message, sent, total: list.length });
+  }
+});
 
 app.post('/api/stickers', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
@@ -114,6 +194,9 @@ app.post('/api/stickers', upload.single('file'), async (req, res) => {
   const wantSend = b.send === 'true' || b.send === true;
   try {
     const result = await enqueue(async () => {
+      // Read the pack inside the queue so a rename or delete that ran first is respected.
+      const pack = b.packId ? packs.get(b.packId) : packs.defaultPack();
+      if (!pack) throw new PackError('That pack no longer exists. Pick another pack.');
       const { meta, media } = await store.create({
         uploadPath: req.file.path,
         originalName: req.file.originalname,
@@ -123,8 +206,7 @@ app.post('/api/stickers', upload.single('file'), async (req, res) => {
         fit: b.fit,
         crop: b.crop,
         emoji: b.emoji,
-        packName: b.packName,
-        publisher: b.publisher,
+        pack,
       });
       if (!wantSend) return { item: meta, sent: false };
       try {
@@ -136,9 +218,27 @@ app.post('/api/stickers', upload.single('file'), async (req, res) => {
     });
     res.json(result);
   } catch (err) {
+    if (err instanceof PackError) {
+      try { rmSync(req.file.path, { force: true }); } catch {}
+      return res.status(err.status).json({ error: err.message });
+    }
     console.error('[sticker] failed:', err.message);
     res.status(400).json({ error: friendlyError(err) });
   }
+});
+
+// Move a sticker to another pack.
+app.patch('/api/stickers/:id', async (req, res) => {
+  try {
+    const result = await enqueue(() => {
+      if (!store.get(req.params.id)) throw new PackError('Sticker not found.', 404);
+      const pack = packs.get(req.body?.packId);
+      if (!pack) throw new PackError('That pack no longer exists. Pick another pack.');
+      const item = store.setPack(req.params.id, pack);
+      return { item: { ...item, packId: pack.id } };
+    });
+    res.json(result);
+  } catch (err) { sendPackError(res, err); }
 });
 
 app.post('/api/stickers/:id/send', async (req, res) => {
