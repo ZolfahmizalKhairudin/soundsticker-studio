@@ -803,10 +803,10 @@ function packRow(p) {
     row.append(b);
     return b;
   };
-  btn('Show stickers', () => showPack(p.id), 'ghost');
+  btn('Show stickers', () => showPack(p.id));
   btn('Edit', (b) => openPackForm(p, b));
   btn('Send all', (b) => sendPack(p, b));
-  if (!p.isDefault) btn('Delete', (b) => deletePack(p, b), 'ghost');
+  if (!p.isDefault) btn('Delete', (b) => deletePack(p, b));
   inner.append(row);
   panel.append(inner);
   li.append(toggle, panel);
