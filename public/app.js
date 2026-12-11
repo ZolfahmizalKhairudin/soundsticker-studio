@@ -8,8 +8,7 @@ const els = {
   logoutBtn: $('logoutBtn'), reconnectBtn: $('reconnectBtn'),
   drop: $('drop'), fileInput: $('fileInput'), editor: $('editor'), video: $('video'), imgPreview: $('imgPreview'),
   fileName: $('fileName'), changeFile: $('changeFile'),
-  trimBox: $('trimBox'), startRange: $('startRange'), lenRange: $('lenRange'), startOut: $('startOut'),
-  lenOut: $('lenOut'), tlSel: $('tlSel'), playClip: $('playClip'),
+  trimBox: $('trimBox'), playClip: $('playClip'),
   emoji: $('emoji'), autoSend: $('autoSend'), goBtn: $('goBtn'), sendNote: $('sendNote'), typeNote: $('typeNote'),
   cancelBtn: $('cancelBtn'),
   progress: $('progress'), barFill: $('barFill'), progressText: $('progressText'), createErr: $('createErr'),
@@ -172,6 +171,8 @@ function loadFile(f) {
   els.drop.hidden = true; els.editor.hidden = false; els.result.hidden = true;
   els.createErr.textContent = '';
   els.trimBox.hidden = !isVideo;
+  stripJob++; // stop drawing frames from the previous file
+  trim.strip.getContext('2d')?.clearRect(0, 0, trim.strip.width, trim.strip.height);
   document.getElementById('tSound').disabled = !isVideo;
   if (!isVideo) document.getElementById('tNormal').checked = true;
   els.typeNote.hidden = isVideo;
@@ -189,12 +190,10 @@ function loadFile(f) {
 }
 
 els.video.addEventListener('loadedmetadata', () => {
-  duration = els.video.duration || 0;
-  els.startRange.max = Math.max(0, duration - 0.5).toFixed(1);
-  els.startRange.value = 0;
-  els.lenRange.max = Math.min(MAX, duration || MAX).toFixed(1);
-  els.lenRange.value = els.lenRange.max;
-  syncTrim();
+  // Some WEBM files report an unknown (Infinity) length; treat those as MAX seconds long.
+  const d = els.video.duration;
+  duration = Number.isFinite(d) && d > 0 ? d : MAX;
+  initClip();
   els.video.currentTime = 0.01; // makes iPhone Safari show the first frame instead of black
   placeGuide(els.video.videoWidth, els.video.videoHeight);
 });
@@ -310,26 +309,205 @@ $('cropReset').addEventListener('click', resetCrop);
 document.querySelectorAll('input[name="type"]').forEach((r) => r.addEventListener('change', updateGoLabel));
 els.autoSend.addEventListener('change', updateGoLabel);
 
-function syncTrim() {
-  let start = parseFloat(els.startRange.value) || 0;
-  const maxLen = Math.min(MAX, Math.max(0.5, duration - start));
-  els.lenRange.max = maxLen.toFixed(1);
-  let len = Math.min(parseFloat(els.lenRange.value) || maxLen, maxLen);
-  els.lenRange.value = len;
-  els.startOut.textContent = `${start.toFixed(1)}s`;
-  els.lenOut.textContent = `${len.toFixed(1)}s`;
-  if (duration > 0) {
-    els.tlSel.style.left = `${(start / duration) * 100}%`;
-    els.tlSel.style.width = `${(len / duration) * 100}%`;
+// ---------- clip trimmer ----------
+// A strip of frames with a window. Drag its edges to set start/end, drag the middle to move it,
+// tap outside it to jump there. The big preview seeks to the frame under your finger.
+const MIN_CLIP = 0.5;
+const clip = { start: 0, end: 0 };
+const trim = {
+  box: $('trimmer'), track: $('trimTrack'), strip: $('strip'), sel: $('trimSel'),
+  shadeL: $('shadeL'), shadeR: $('shadeR'), hStart: $('hStart'), hEnd: $('hEnd'),
+  playhead: $('playhead'), range: $('clipRange'), len: $('clipLen'),
+};
+const fmtSec = (t) => `${t.toFixed(1)}s`;
+const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const startLimits = () => [Math.max(0, clip.end - MAX), Math.max(0, clip.end - MIN_CLIP)];
+const endLimits = () => [Math.min(duration, clip.start + MIN_CLIP), Math.min(duration, clip.start + MAX)];
+
+function initClip() {
+  clip.start = 0;
+  clip.end = Math.min(MAX, duration);
+  $('maxSec').textContent = MAX;
+  renderClip();
+  buildStrip();
+}
+
+function setClip(start, end, seekTo) {
+  clip.start = start;
+  clip.end = end;
+  renderClip();
+  if (seekTo !== undefined) seekPreview(seekTo);
+}
+
+function renderClip() {
+  if (!duration) return;
+  const pct = (t) => `${(t / duration) * 100}%`;
+  trim.sel.style.left = pct(clip.start);
+  trim.sel.style.width = pct(clip.end - clip.start);
+  trim.shadeL.style.width = pct(clip.start);
+  trim.shadeR.style.left = pct(clip.end);
+  trim.hStart.style.left = pct(clip.start);
+  trim.hEnd.style.left = pct(clip.end);
+  trim.range.textContent = `${fmtSec(clip.start)} to ${fmtSec(clip.end)}`;
+  trim.len.textContent = fmtSec(clip.end - clip.start);
+  for (const [h, v, [lo, hi]] of [[trim.hStart, clip.start, startLimits()], [trim.hEnd, clip.end, endLimits()]]) {
+    h.setAttribute('aria-valuemin', lo.toFixed(1));
+    h.setAttribute('aria-valuemax', hi.toFixed(1));
+    h.setAttribute('aria-valuenow', v.toFixed(1));
+    h.setAttribute('aria-valuetext', `${v.toFixed(1)} seconds`);
   }
 }
-els.startRange.addEventListener('input', () => { syncTrim(); els.video.currentTime = parseFloat(els.startRange.value); });
-els.lenRange.addEventListener('input', syncTrim);
+
+// Seek at most once per frame while dragging, so the preview keeps up without flooding the decoder.
+let seekRaf = 0;
+let seekTarget = 0;
+function seekPreview(t) {
+  seekTarget = t;
+  if (seekRaf) return;
+  seekRaf = requestAnimationFrame(() => {
+    seekRaf = 0;
+    if (!els.video.paused) els.video.pause();
+    els.video.currentTime = Math.min(seekTarget, Math.max(0, duration - 0.05));
+  });
+}
+
+const timeAt = (clientX) => {
+  const r = trim.track.getBoundingClientRect();
+  return clampN((clientX - r.left) / r.width, 0, 1) * duration;
+};
+let tdrag = null;
+trim.box.addEventListener('pointerdown', (e) => {
+  if (!duration || e.button > 0) return;
+  const t = timeAt(e.clientX);
+  let mode = 'move';
+  if (e.target === trim.hStart) mode = 'start';
+  else if (e.target === trim.hEnd) mode = 'end';
+  else if (t < clip.start || t > clip.end) {
+    // Tap outside the window: centre the clip on that moment.
+    const len = clip.end - clip.start;
+    const s = clampN(t - len / 2, 0, duration - len);
+    setClip(s, s + len, s);
+  }
+  tdrag = { mode, t0: t, x0: e.clientX, moved: false, start: clip.start, end: clip.end };
+  trim.box.setPointerCapture(e.pointerId);
+  trim.box.classList.add('dragging');
+  e.preventDefault();
+});
+trim.box.addEventListener('pointermove', (e) => {
+  if (!tdrag) return;
+  const t = timeAt(e.clientX);
+  if (!tdrag.moved && Math.abs(e.clientX - tdrag.x0) < 4) return; // a tap, not a drag yet
+  tdrag.moved = true;
+  if (tdrag.mode === 'start') {
+    const s = clampN(t, Math.max(0, tdrag.end - MAX), tdrag.end - MIN_CLIP);
+    setClip(s, tdrag.end, s);
+  } else if (tdrag.mode === 'end') {
+    const en = clampN(t, tdrag.start + MIN_CLIP, Math.min(duration, tdrag.start + MAX));
+    setClip(tdrag.start, en, en);
+  } else {
+    const len = tdrag.end - tdrag.start;
+    const s = clampN(tdrag.start + (t - tdrag.t0), 0, duration - len);
+    setClip(s, s + len, s);
+  }
+});
+const endTrimDrag = (e) => {
+  if (!tdrag) return;
+  const tapped = !tdrag.moved && tdrag.mode === 'move';
+  tdrag = null;
+  trim.box.classList.remove('dragging');
+  // A tap shows that frame; after a drag, the preview rests on the clip's first frame.
+  seekPreview(tapped && e.type === 'pointerup' ? clampN(timeAt(e.clientX), clip.start, clip.end) : clip.start);
+};
+trim.box.addEventListener('pointerup', endTrimDrag);
+trim.box.addEventListener('pointercancel', endTrimDrag);
+
+// Keyboard: arrows move 0.1s, Shift+arrows or Page keys 1s, Home/End go to the limit.
+function onHandleKey(e, which) {
+  const step = e.shiftKey ? 1 : 0.1;
+  const moves = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -1, PageUp: 1, Home: -Infinity, End: Infinity };
+  if (!(e.key in moves) || !duration) return;
+  e.preventDefault();
+  if (which === 'start') {
+    const [lo, hi] = startLimits();
+    const s = clampN(clip.start + moves[e.key], lo, hi);
+    setClip(s, clip.end, s);
+  } else {
+    const [lo, hi] = endLimits();
+    const en = clampN(clip.end + moves[e.key], lo, hi);
+    setClip(clip.start, en, en);
+  }
+}
+trim.hStart.addEventListener('keydown', (e) => onHandleKey(e, 'start'));
+trim.hEnd.addEventListener('keydown', (e) => onHandleKey(e, 'end'));
+
+// Filmstrip: frames drawn from a second, hidden copy of the video. If the browser can't decode
+// frames (some phones block hidden video), the strip stays plain and trimming still works.
+let stripJob = 0;
+const waitFor = (el, ev, ms) => new Promise((resolve, reject) => {
+  const done = () => { clearTimeout(timer); resolve(); };
+  const timer = setTimeout(() => { el.removeEventListener(ev, done); reject(new Error(`${ev} timed out`)); }, ms);
+  el.addEventListener(ev, done, { once: true });
+});
+async function buildStrip() {
+  const job = ++stripJob;
+  const canvas = trim.strip;
+  const w = trim.track.clientWidth;
+  const h = trim.track.clientHeight;
+  const ctx = canvas.getContext('2d');
+  if (!w || !h || !duration || !fileUrl || !isVideo) { ctx?.clearRect(0, 0, canvas.width, canvas.height); return; }
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = fileUrl;
+  try {
+    await waitFor(v, 'loadeddata', 8000);
+    const n = clampN(Math.ceil(w / (h * ((v.videoWidth / v.videoHeight) || 1))), 4, 14);
+    const slot = canvas.width / n;
+    for (let i = 0; i < n; i++) {
+      if (job !== stripJob) return;
+      v.currentTime = Math.min(duration - 0.05, ((i + 0.5) * duration) / n);
+      await waitFor(v, 'seeked', 4000);
+      if (job !== stripJob) return;
+      const scale = Math.max(slot / v.videoWidth, canvas.height / v.videoHeight);
+      const dw = v.videoWidth * scale;
+      const dh = v.videoHeight * scale;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(i * slot, 0, slot, canvas.height); ctx.clip();
+      ctx.drawImage(v, i * slot + (slot - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      ctx.restore();
+    }
+  } catch {
+    // plain strip
+  } finally {
+    v.removeAttribute('src');
+    v.load();
+  }
+}
+// Redraw only when the strip's width changes: iPhone Safari fires resize every time its toolbar
+// shows or hides while scrolling, and a rebuild there would blank the strip for nothing.
+let stripResize = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(stripResize);
+  stripResize = setTimeout(() => {
+    if (els.editor.hidden || !isVideo) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (Math.round(trim.track.clientWidth * dpr) !== trim.strip.width) buildStrip();
+  }, 250);
+});
+
+// Playhead follows the video while the clip plays.
+function tickPlayhead() {
+  if (els.video.paused || !duration) { trim.playhead.hidden = true; return; }
+  trim.playhead.hidden = false;
+  trim.playhead.style.left = `${(els.video.currentTime / duration) * 100}%`;
+  requestAnimationFrame(tickPlayhead);
+}
 
 els.playClip.addEventListener('click', () => {
   if (!els.video.paused) { els.video.pause(); return; }
-  const start = parseFloat(els.startRange.value);
-  const end = start + parseFloat(els.lenRange.value);
+  const { start, end } = clip;
   els.video.muted = false;
   els.video.currentTime = start;
   els.video.play();
@@ -337,7 +515,7 @@ els.playClip.addEventListener('click', () => {
   clipStopper = () => { if (els.video.currentTime >= end) { els.video.pause(); els.video.removeEventListener('timeupdate', clipStopper); } };
   els.video.addEventListener('timeupdate', clipStopper);
 });
-els.video.addEventListener('play', () => { els.playClip.textContent = '❚❚ Pause'; });
+els.video.addEventListener('play', () => { els.playClip.textContent = '❚❚ Pause'; requestAnimationFrame(tickPlayhead); });
 els.video.addEventListener('pause', () => { els.playClip.textContent = '▶ Play clip'; });
 
 function updateGoLabel() {
@@ -354,8 +532,8 @@ els.goBtn.addEventListener('click', () => {
   fd.append('type', radio('type'));
   fd.append('fit', isSquare() ? 'cover' : 'contain');
   if (mediaW) fd.append('crop', JSON.stringify(cropFractions()));
-  fd.append('start', isVideo ? els.startRange.value : '0');
-  fd.append('duration', isVideo ? els.lenRange.value : '0');
+  fd.append('start', isVideo ? clip.start.toFixed(2) : '0');
+  fd.append('duration', isVideo ? (clip.end - clip.start).toFixed(2) : '0');
   fd.append('emoji', els.emoji.value);
   fd.append('send', String(els.autoSend.checked));
   if (els.packSelect.value) fd.append('packId', els.packSelect.value);
