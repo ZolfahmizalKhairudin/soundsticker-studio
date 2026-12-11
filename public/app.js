@@ -10,7 +10,8 @@ const els = {
   fileName: $('fileName'), changeFile: $('changeFile'),
   trimBox: $('trimBox'), startRange: $('startRange'), lenRange: $('lenRange'), startOut: $('startOut'),
   lenOut: $('lenOut'), tlSel: $('tlSel'), playClip: $('playClip'),
-  emoji: $('emoji'), autoSend: $('autoSend'), goBtn: $('goBtn'),
+  emoji: $('emoji'), autoSend: $('autoSend'), goBtn: $('goBtn'), sendNote: $('sendNote'), typeNote: $('typeNote'),
+  cancelBtn: $('cancelBtn'),
   progress: $('progress'), barFill: $('barFill'), progressText: $('progressText'), createErr: $('createErr'),
   result: $('result'), resImg: $('resImg'), resTitle: $('resTitle'), resMeta: $('resMeta'),
   resAudio: $('resAudio'), resSend: $('resSend'), resDl: $('resDl'), newBtn: $('newBtn'),
@@ -43,10 +44,10 @@ let toastTimer;
 function toast(msg, bad = false) {
   els.toast.textContent = msg;
   els.toast.classList.toggle('bad', bad);
-  els.toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 3200);
+  toastTimer = setTimeout(() => { els.toast.textContent = ''; }, bad ? 6000 : 3500);
 }
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const radio = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 const ago = (t) => {
@@ -77,13 +78,25 @@ const LABELS = {
 };
 async function refreshStatus() {
   let s;
-  try { s = await api('/api/status'); } catch { return; }
+  clearTimeout(refreshStatus.t);
+  try { s = await api('/api/status'); } catch (err) {
+    if (err.message === 'locked') return;
+    els.statusText.textContent = 'Server offline';
+    els.pill.dataset.state = 'off';
+    els.pill.setAttribute('aria-label', 'Server offline. Retrying. Show connection details.');
+    els.connBadge.textContent = 'Offline'; els.connBadge.classList.remove('ok');
+    els.connOpen.hidden = true; els.connLink.hidden = true; els.connRetry.hidden = false;
+    els.retryMsg.textContent = 'Cannot reach the SoundSticker server. Check it is still running. Retrying every 5 seconds.';
+    refreshStatus.t = setTimeout(refreshStatus, 5000);
+    return;
+  }
   MAX = s.maxSeconds || 10;
   const w = s.whatsapp;
   waStatus = w.status;
   const [label, state] = LABELS[w.status] || [w.status, 'wait'];
   els.statusText.textContent = label;
   els.pill.dataset.state = state;
+  els.pill.setAttribute('aria-label', `WhatsApp status: ${label}. Show connection details.`);
   els.connBadge.textContent = label;
   els.connBadge.classList.toggle('ok', w.status === 'open');
 
@@ -93,6 +106,7 @@ async function refreshStatus() {
 
   if (w.status === 'open') {
     els.meName.textContent = w.me?.name || 'Connected';
+    els.meName.title = w.me?.name || '';
     els.meId.textContent = w.me?.id ? '+' + w.me.id.split('@')[0] : '';
   }
   if (w.qr) {
@@ -107,10 +121,9 @@ async function refreshStatus() {
   if (w.status === 'error') els.retryMsg.textContent = w.error || 'Connection problem.';
 
   updateGoLabel();
-  clearTimeout(refreshStatus.t);
   refreshStatus.t = setTimeout(refreshStatus, w.status === 'open' ? 10000 : 2000);
 }
-els.pill.addEventListener('click', () => els.connCard.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+els.pill.addEventListener('click', () => els.connCard.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }));
 els.reconnectBtn.addEventListener('click', async () => {
   els.reconnectBtn.disabled = true;
   try { await api('/api/whatsapp/connect', { method: 'POST' }); } catch (e) { toast(e.message, true); }
@@ -130,7 +143,7 @@ els.logoutBtn.addEventListener('click', async () => {
 els.pairForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = els.pairForm.querySelector('button');
-  btn.disabled = true; btn.textContent = '…';
+  btn.disabled = true; btn.textContent = 'Getting…';
   try {
     const { code } = await api('/api/whatsapp/pair', { method: 'POST', body: JSON.stringify({ phone: els.pairPhone.value }) });
     els.pairCode.textContent = code; els.pairCode.hidden = false;
@@ -156,6 +169,7 @@ function loadFile(f) {
   els.trimBox.hidden = !isVideo;
   document.getElementById('tSound').disabled = !isVideo;
   if (!isVideo) document.getElementById('tNormal').checked = true;
+  els.typeNote.hidden = isVideo;
 
   if (isVideo) {
     els.imgPreview.hidden = true; els.video.hidden = false;
@@ -323,9 +337,8 @@ els.video.addEventListener('pause', () => { els.playClip.textContent = '▶ Play
 
 function updateGoLabel() {
   const send = els.autoSend.checked;
-  els.goBtn.textContent = send ? 'Generate & Send Sticker' : 'Generate Sticker';
-  if (send && waStatus !== 'open') els.goBtn.title = 'WhatsApp is not connected yet: the sticker will be saved, but not sent.';
-  else els.goBtn.title = '';
+  els.goBtn.textContent = send ? 'Make & send sticker' : 'Make sticker';
+  els.sendNote.hidden = !(send && waStatus !== 'open');
 }
 
 // ---------- generate ----------
@@ -349,6 +362,12 @@ els.goBtn.addEventListener('click', () => {
   els.progressText.textContent = 'Uploading…';
 
   const xhr = new XMLHttpRequest();
+  els.cancelBtn.hidden = false;
+  els.cancelBtn.onclick = () => xhr.abort();
+  xhr.onabort = () => {
+    els.goBtn.disabled = false; els.progress.hidden = true;
+    els.createErr.textContent = 'Cancelled. Nothing was sent.';
+  };
   xhr.open('POST', '/api/stickers');
   xhr.upload.onprogress = (e) => {
     if (!e.lengthComputable) return;
@@ -357,7 +376,8 @@ els.goBtn.addEventListener('click', () => {
     els.progressText.textContent = `Uploading… ${p}%`;
     if (p >= 100) {
       els.barFill.classList.add('indeterminate');
-      els.progressText.textContent = els.autoSend.checked ? 'Making sticker and sending…' : 'Making sticker…';
+      els.progressText.textContent = els.autoSend.checked ? 'Making sticker and sending… this can take up to a minute' : 'Making sticker… this can take up to a minute';
+      els.cancelBtn.hidden = true; // the server is already processing; aborting now would not stop it
     }
   };
   xhr.onload = () => {
@@ -366,13 +386,13 @@ els.goBtn.addEventListener('click', () => {
     let data = {};
     try { data = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status === 401) return showLock();
-    if (xhr.status >= 400) { els.createErr.textContent = data.error || 'Something went wrong'; return; }
+    if (xhr.status >= 400) { els.createErr.textContent = `${data.error || 'Something went wrong.'} Try a shorter clip or a different file.`; return; }
     showResult(data.item, data);
     loadHistory();
   };
   xhr.onerror = () => {
     els.goBtn.disabled = false; els.progress.hidden = true;
-    els.createErr.textContent = 'Upload failed. Is the server still running?';
+    els.createErr.textContent = 'Upload failed. Check the server is still running, then try again.';
   };
   xhr.send(fd);
 });
@@ -408,6 +428,7 @@ els.newBtn.addEventListener('click', () => {
   els.drop.hidden = false; els.editor.hidden = true;
   els.fileInput.value = ''; file = null;
   els.video.pause();
+  els.fileInput.focus();
 });
 
 async function sendItem(id, btn) {
@@ -429,7 +450,13 @@ async function sendItem(id, btn) {
 // ---------- history ----------
 async function loadHistory() {
   let items = [];
-  try { ({ items } = await api('/api/stickers')); } catch { return; }
+  try { ({ items } = await api('/api/stickers')); } catch (err) {
+    if (err.message === 'locked') return;
+    els.histEmpty.hidden = false;
+    els.histEmpty.textContent = 'Could not load your stickers. Check the server is running, then reload the page.';
+    return;
+  }
+  els.histEmpty.textContent = 'No stickers yet. Choose a video above to make your first one.';
   els.histEmpty.hidden = items.length > 0;
   els.histCount.textContent = items.length ? `${items.length} sticker${items.length > 1 ? 's' : ''}` : '';
   els.grid.replaceChildren(...items.map(tile));
@@ -439,11 +466,13 @@ function tile(item) {
   const t = document.createElement('div');
   t.className = 'tile';
   t.innerHTML = `
-    <div class="tile-img" title="${item.hasAudio ? 'Tap to play sound' : ''}"><img loading="lazy" alt=""></div>
-    ${item.hasAudio ? '<span class="tag">🔊 ' + item.audioSeconds + 's</span>' : ''}
+    ${item.hasAudio
+      ? `<button class="tile-img" type="button" aria-label="Play sound, ${Number(item.audioSeconds)} seconds"><img loading="lazy" alt=""></button>`
+      : '<div class="tile-img"><img loading="lazy" alt="Sticker"></div>'}
+    ${item.hasAudio ? `<span class="tag" aria-hidden="true">Sound ${Number(item.audioSeconds)}s</span>` : ''}
     ${item.sent ? '<span class="tag sent">sent</span>' : ''}
     <div class="tile-actions">
-      <button data-a="send" type="button">Send</button>
+      <button data-a="send" type="button">${item.sent ? 'Resend' : 'Send'}</button>
       <a data-a="dl" download>Save</a>
       <button data-a="del" class="danger" type="button">Delete</button>
     </div>`;
@@ -461,11 +490,16 @@ function tile(item) {
   const del = t.querySelector('[data-a=del]');
   del.addEventListener('click', async () => {
     if (!del.classList.contains('confirm')) {
-      del.classList.add('confirm'); del.textContent = 'Sure?';
+      del.classList.add('confirm'); del.textContent = 'Tap again';
       setTimeout(() => { del.classList.remove('confirm'); del.textContent = 'Delete'; }, 2500);
       return;
     }
-    await api(`/api/stickers/${item.id}`, { method: 'DELETE' }).catch(() => {});
+    try {
+      await api(`/api/stickers/${item.id}`, { method: 'DELETE' });
+      toast('Sticker deleted.');
+    } catch (err) {
+      if (err.message !== 'locked') toast(`Could not delete: ${err.message}`, true);
+    }
     loadHistory();
   });
   return t;

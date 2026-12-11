@@ -12,43 +12,52 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-speaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+    <path d="M12 5v14M5 12h14"/>
+  </symbol>
+</svg>
+
 <div id="lock" class="lock" hidden>
   <form id="lockForm" class="lock-card">
-    <div class="logo-mark big">🔊</div>
+    <div class="logo-mark big" aria-hidden="true"><svg><use href="#i-speaker"/></svg></div>
     <h1>SoundSticker Studio</h1>
-    <p class="muted">Enter your PIN</p>
-    <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" required>
+    <label for="pinInput" class="muted">Enter your PIN</label>
+    <input id="pinInput" class="field" type="password" inputmode="numeric" autocomplete="current-password" required aria-describedby="lockErr">
     <button class="btn primary" type="submit">Unlock</button>
-    <p id="lockErr" class="err"></p>
+    <p id="lockErr" class="err" role="alert"></p>
   </form>
 </div>
 
 <header class="top">
   <div class="brand">
-    <div class="logo-mark">🔊</div>
+    <div class="logo-mark" aria-hidden="true"><svg><use href="#i-speaker"/></svg></div>
     <div>
       <div class="brand-name">SoundSticker Studio</div>
       <div class="brand-sub">Personal WhatsApp sticker maker</div>
     </div>
   </div>
-  <button id="statusPill" class="pill" data-state="connecting" type="button">
-    <span class="dot"></span><span id="statusText">Connecting…</span>
+  <button id="statusPill" class="pill" data-state="connecting" type="button" aria-label="WhatsApp status: Connecting. Show connection details.">
+    <span class="dot" aria-hidden="true"></span><span id="statusText">Connecting…</span>
   </button>
 </header>
 
 <main class="layout">
   <!-- WhatsApp connection -->
-  <section id="connCard" class="card conn">
+  <section id="connCard" class="card conn" aria-labelledby="connH">
     <div class="card-head">
-      <h2>WhatsApp connection</h2>
-      <span id="connBadge" class="badge">—</span>
+      <h2 id="connH">WhatsApp connection</h2>
+      <span id="connBadge" class="badge">Checking…</span>
     </div>
 
     <div id="connOpen" class="conn-open" hidden>
       <div class="me">
-        <div class="avatar">✓</div>
-        <div>
-          <div class="me-name" id="meName">Connected</div>
+        <div class="avatar" aria-hidden="true">✓</div>
+        <div class="ellipsis">
+          <div class="me-name ellipsis" id="meName">Connected</div>
           <div class="muted small" id="meId"></div>
         </div>
       </div>
@@ -58,8 +67,8 @@
 
     <div id="connLink" class="conn-link" hidden>
       <div class="qr-wrap">
-        <img id="qrImg" alt="WhatsApp QR code" hidden>
-        <div id="qrPlaceholder" class="qr-ph">Waiting for QR…</div>
+        <img id="qrImg" alt="QR code to link WhatsApp" hidden>
+        <div id="qrPlaceholder" class="qr-ph" role="status">Waiting for QR…</div>
       </div>
       <ol class="steps">
         <li>Open WhatsApp on your phone</li>
@@ -67,13 +76,14 @@
         <li>Scan this QR code</li>
       </ol>
       <details class="pair">
-        <summary>Opened this page on the same phone? Use a code instead</summary>
+        <summary>On this same phone? Link with a code instead</summary>
         <form id="pairForm" class="pair-form">
-          <input id="pairPhone" type="tel" inputmode="numeric" placeholder="60123456789" autocomplete="tel">
+          <label for="pairPhone" class="sr-only">Your WhatsApp number with country code, digits only</label>
+          <input id="pairPhone" class="field" type="tel" inputmode="numeric" placeholder="e.g. 60123456789" autocomplete="tel" aria-describedby="pairHelp">
           <button class="btn small" type="submit">Get code</button>
         </form>
-        <div id="pairCode" class="pair-code" hidden></div>
-        <p class="muted small">In WhatsApp: Linked devices → Link a device → <b>Link with phone number instead</b>, then type the code.</p>
+        <div id="pairCode" class="pair-code" hidden aria-live="polite"></div>
+        <p id="pairHelp" class="muted small">Use your number with country code, no + or spaces. In WhatsApp: Linked devices → Link a device → <b>Link with phone number instead</b>, then type the code.</p>
       </details>
     </div>
 
@@ -86,22 +96,20 @@
   </section>
 
   <!-- Create -->
-  <section class="card create">
-    <div class="card-head"><h2>Make a sticker</h2></div>
+  <section class="card create" aria-labelledby="createH">
+    <div class="card-head"><h2 id="createH">Make a sticker</h2></div>
 
     <label id="drop" class="drop">
       <input id="fileInput" type="file" accept="video/*,.mov,.mp4,.webm,image/gif,image/png,image/jpeg,image/webp">
-      <div class="drop-inner">
-        <div class="drop-icon">＋</div>
-        <div><b>Choose a video</b></div>
-        <div class="muted small">MP4, MOV, WEBM · up to 10 seconds used</div>
-      </div>
+      <span class="drop-icon" aria-hidden="true"><svg><use href="#i-plus"/></svg></span>
+      <span class="drop-title">Choose a video or image</span>
+      <span class="muted small">MP4, MOV, WEBM, GIF, PNG, JPG · first 10 seconds max</span>
     </label>
 
     <div id="editor" hidden>
       <div id="preview" class="preview">
         <video id="video" playsinline muted preload="metadata"></video>
-        <img id="imgPreview" alt="" hidden>
+        <img id="imgPreview" alt="Selected image" hidden>
         <div id="cropStage" class="crop-stage" hidden>
           <div id="cropBox" class="crop-box">
             <div class="crop-grid"></div>
@@ -114,64 +122,73 @@
       </div>
       <div class="crop-bar">
         <div class="seg" role="radiogroup" aria-label="Crop shape">
-          <input type="radio" name="shape" id="sSquare" value="square" checked><label for="sSquare">◻ Square</label>
-          <input type="radio" name="shape" id="sFree" value="free"><label for="sFree">⛶ Free</label>
+          <input type="radio" name="shape" id="sSquare" value="square" checked><label for="sSquare">Square</label>
+          <input type="radio" name="shape" id="sFree" value="free"><label for="sFree">Free</label>
         </div>
-        <span id="cropInfo" class="muted small"></span>
-        <button id="cropReset" class="link" type="button">Reset</button>
+        <span id="cropInfo" class="muted small" aria-label="Crop size in pixels"></span>
+        <button id="cropReset" class="link" type="button">Reset crop</button>
       </div>
-      <p class="muted small hint">Drag the box to move it, drag the corners or edges to resize. Free crops keep their shape and get transparent sides on the sticker.</p>
+      <p class="muted small hint">Drag the box to move it. Drag a corner or edge to resize. Free crops keep their shape and get see-through sides.</p>
       <div class="file-row">
         <span id="fileName" class="muted small ellipsis"></span>
-        <button id="changeFile" class="link" type="button">Change</button>
+        <button id="changeFile" class="link" type="button">Change file</button>
       </div>
 
-      <div id="trimBox" class="trim">
-        <div class="trim-row">
-          <label for="startRange">Start</label>
-          <input id="startRange" type="range" min="0" max="0" step="0.1" value="0">
-          <output id="startOut">0.0s</output>
+      <div id="trimBox">
+        <h3 class="section-label">Clip</h3>
+        <div class="trim">
+          <div class="trim-row">
+            <label for="startRange">Start</label>
+            <input id="startRange" type="range" min="0" max="0" step="0.1" value="0">
+            <output id="startOut" for="startRange">0.0s</output>
+          </div>
+          <div class="trim-row">
+            <label for="lenRange">Length</label>
+            <input id="lenRange" type="range" min="0.5" max="10" step="0.1" value="10">
+            <output id="lenOut" for="lenRange">10.0s</output>
+          </div>
+          <div class="timeline" aria-hidden="true"><div id="tlSel" class="tl-sel"></div></div>
+          <button id="playClip" class="btn ghost small" type="button">▶ Play selected part</button>
         </div>
-        <div class="trim-row">
-          <label for="lenRange">Length</label>
-          <input id="lenRange" type="range" min="0.5" max="10" step="0.1" value="10">
-          <output id="lenOut">10.0s</output>
-        </div>
-        <div class="timeline"><div id="tlSel" class="tl-sel"></div></div>
-        <button id="playClip" class="btn ghost small" type="button">▶ Play selected part</button>
       </div>
 
+      <h3 class="section-label">Options</h3>
       <div class="opts">
         <div class="opt">
-          <span class="opt-label">Sticker type</span>
-          <div class="seg" role="radiogroup">
-            <input type="radio" name="type" id="tSound" value="sound" checked><label for="tSound">🔊 Sound</label>
+          <span class="opt-label" id="typeLbl">Sticker type</span>
+          <div class="seg" role="radiogroup" aria-labelledby="typeLbl">
+            <input type="radio" name="type" id="tSound" value="sound" checked aria-describedby="typeNote"><label for="tSound">Sound</label>
             <input type="radio" name="type" id="tNormal" value="normal"><label for="tNormal">Normal</label>
           </div>
         </div>
+        <p id="typeNote" class="muted small" hidden>Sound stickers need a video. Images make normal stickers.</p>
         <div class="opt">
-          <label class="opt-label" for="emoji">Emoji</label>
-          <input id="emoji" class="emoji-in" maxlength="8" placeholder="🔊">
+          <label class="opt-label" for="emoji">Emoji tag</label>
+          <input id="emoji" class="field emoji-in" maxlength="8" placeholder="🔊">
         </div>
         <label class="opt toggle-row">
-          <span class="opt-label">Auto-send to my WhatsApp</span>
+          <span class="opt-label">Send to my WhatsApp when ready</span>
           <input id="autoSend" type="checkbox" checked>
-          <span class="toggle"></span>
+          <span class="toggle" aria-hidden="true"></span>
         </label>
       </div>
 
-      <button id="goBtn" class="btn primary wide" type="button">Generate &amp; Send Sticker</button>
+      <button id="goBtn" class="btn primary wide" type="button" aria-describedby="sendNote">Make &amp; send sticker</button>
+      <p id="sendNote" class="note small" hidden>WhatsApp isn't linked yet. The sticker will be saved here, not sent.</p>
       <div id="progress" class="progress" hidden>
         <div class="bar"><div id="barFill"></div></div>
-        <div id="progressText" class="muted small">Uploading…</div>
+        <div class="progress-row">
+          <div id="progressText" class="muted small" role="status">Uploading…</div>
+          <button id="cancelBtn" class="link" type="button">Cancel</button>
+        </div>
       </div>
-      <p id="createErr" class="err"></p>
+      <p id="createErr" class="err" role="alert"></p>
     </div>
 
     <div id="result" class="result" hidden>
-      <div class="result-sticker"><img id="resImg" alt="Generated sticker"></div>
+      <div class="result-sticker"><img id="resImg" alt="Your new sticker"></div>
       <div class="result-info">
-        <div id="resTitle" class="res-title">Sticker ready</div>
+        <div id="resTitle" class="res-title" role="status">Sticker ready</div>
         <div id="resMeta" class="muted small"></div>
         <audio id="resAudio" controls preload="none" hidden></audio>
         <div class="row">
@@ -184,17 +201,17 @@
   </section>
 
   <!-- History -->
-  <section class="card history">
+  <section class="card history" aria-labelledby="histH">
     <div class="card-head">
-      <h2>History</h2>
+      <h2 id="histH">History</h2>
       <span id="histCount" class="muted small"></span>
     </div>
-    <div id="histEmpty" class="muted small empty">No stickers yet.</div>
+    <p id="histEmpty" class="muted small empty" role="status">Loading your stickers…</p>
     <div id="grid" class="grid"></div>
   </section>
 </main>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/app.js" type="module"></script>
 </body>
 </html>
